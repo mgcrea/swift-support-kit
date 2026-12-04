@@ -59,7 +59,7 @@ public final class ProStore {
       mode: Mode = .live,
       upgradeFromPaid: String? = nil,
       cacheKey: String? = nil,
-      defaults: UserDefaults = .standard,
+      defaults: UserDefaults = SupportDefaults.store,
       onChange: (@MainActor (Bool) -> Void)? = nil
     ) {
       self.productID = productID

@@ -26,7 +26,9 @@ public struct SettingsSelection<Pane: SettingsPane>: Sendable {
   ///   - key: the canonical defaults key.
   ///   - legacyKeys: keys this app shipped under before. See the hazard note
   ///     on `init(app:legacyKeys:defaults:)`.
-  public init(key: String, legacyKeys: [String] = [], defaults: UserDefaults = .standard) {
+  public init(
+    key: String, legacyKeys: [String] = [], defaults: UserDefaults = SupportDefaults.store
+  ) {
     store = SettingsSelectionStore(
       key: key,
       defaultRawValue: Pane.defaultPane.rawValue,
@@ -44,7 +46,9 @@ public struct SettingsSelection<Pane: SettingsPane>: Sendable {
   /// Forget it and the pane silently resets, which is harmless in most apps
   /// and is not in the one whose first-run licence prompt deep-links through
   /// this key.
-  public init(app: SupportApp, legacyKeys: [String] = [], defaults: UserDefaults = .standard) {
+  public init(
+    app: SupportApp, legacyKeys: [String] = [], defaults: UserDefaults = SupportDefaults.store
+  ) {
     self.init(key: "\(app.slug).settingsPane", legacyKeys: legacyKeys, defaults: defaults)
   }
 
@@ -56,6 +60,9 @@ public struct SettingsSelection<Pane: SettingsPane>: Sendable {
 
   /// The defaults key, for the scaffold's `@AppStorage`.
   public var storageKey: String { store.key }
+
+  /// The defaults the selection is kept in, for the scaffold's `@AppStorage`.
+  public var defaults: UserDefaults { store.defaults }
 
   /// Forget the stored pane.
   public func reset() { store.reset() }

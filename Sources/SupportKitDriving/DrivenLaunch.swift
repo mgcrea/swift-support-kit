@@ -23,8 +23,10 @@ import Foundation
 /// Both do nothing unless the launch asked for the channel, and nothing in a Release build,
 /// which has no channel. A person's copy and a test host behave exactly as without them.
 ///
-/// The rest of what a driven copy must keep apart (its documents, its data, a server's port) is
-/// the app's to decide, and `isRequestedAtLaunch` is what it asks. Written in Maquette first,
+/// Its preferences are kept apart by `SupportDefaults.store` (SupportKit), which the kit's own
+/// types already use and an app routes its own through. The rest of what a driven copy must keep
+/// apart (its documents, its data, a server's port) is the app's to decide, and
+/// `isRequestedAtLaunch` is what it asks. Written in Maquette first,
 /// and moved here when Filiation needed the same.
 public enum DrivenLaunch {
   /// The key AppKit reads at launch to skip restoring the windows it saved.

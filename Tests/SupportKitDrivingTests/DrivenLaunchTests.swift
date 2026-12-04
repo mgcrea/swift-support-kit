@@ -1,6 +1,7 @@
 #if os(macOS)
   import AppKit
   import Foundation
+  import SupportKit
   import SupportKitTestHost
   import Testing
 
@@ -20,6 +21,24 @@
       #expect(!DrivenLaunch.isRequested(["App", "-DrivingChannel"]))
       #expect(!DrivenLaunch.isRequested(["App", "-DrivingChannelX", "YES"]))
       #expect(!DrivenLaunch.isRequested(["App"]))
+    }
+
+    /// `SupportDefaults` repeats the test in a module that cannot see this one: the two must
+    /// never disagree, or a driven copy would keep its windows apart but write the person's
+    /// preferences, or the other way round.
+    @Test func supportDefaultsReadsTheSameArguments() {
+      let launches: [[String]] =
+        [
+          ["App"], ["App", "-DrivingChannel"], ["App", "-DrivingChannelX", "YES"],
+        ]
+        + ["YES", "yes", "true", "1", "NO", "no", "false", "0", "maybe"].map {
+          ["App", "-DrivingChannel", $0]
+        }
+      for arguments in launches {
+        #expect(
+          SupportDefaults.isDriven(arguments) == DrivenLaunch.isRequested(arguments), "\(arguments)"
+        )
+      }
     }
 
     /// The test runner asked for no channel.

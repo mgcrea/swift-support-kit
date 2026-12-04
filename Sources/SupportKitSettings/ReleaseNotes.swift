@@ -1,3 +1,4 @@
+import SupportKit
 import SwiftUI
 
 /// One released version, as an app's What's New pane draws it.
@@ -117,7 +118,7 @@ public struct ReleaseNotes: Sendable {
   public let seenKey: String
 
   /// A suite name rather than a `UserDefaults`, which is not `Sendable`. Nil is
-  /// `.standard`.
+  /// `SupportDefaults.store`.
   private let defaultsSuite: String?
   private let isSuppressed: @Sendable () -> Bool
 
@@ -218,7 +219,7 @@ public struct ReleaseNotes: Sendable {
   }
 
   private var defaults: UserDefaults {
-    defaultsSuite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+    defaultsSuite.flatMap(UserDefaults.init(suiteName:)) ?? SupportDefaults.store
   }
 
   // MARK: - Seen

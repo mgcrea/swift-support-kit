@@ -95,7 +95,7 @@ public struct SettingsScaffold<Pane: SettingsPane, Detail: View>: View {
     @ViewBuilder detail: @escaping (Pane) -> Detail
   ) {
     _storedRawValue = AppStorage(
-      wrappedValue: Pane.defaultPane.rawValue, selection.storageKey)
+      wrappedValue: Pane.defaultPane.rawValue, selection.storageKey, store: selection.defaults)
     self.staged = staged
     self.presentation = presentation
     self.metrics = metrics

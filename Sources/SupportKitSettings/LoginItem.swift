@@ -118,7 +118,7 @@
       app: SupportApp,
       legacyDesiredKeys: [String] = [],
       service: any LoginItemService = SMAppService.mainApp,
-      defaults: UserDefaults = .standard,
+      defaults: UserDefaults = SupportDefaults.store,
       bundleURL: URL = Bundle.main.bundleURL
     ) {
       self.desiredKey = "\(app.slug).launchAtLogin"

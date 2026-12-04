@@ -41,7 +41,8 @@ public struct SettingsSelectionStore: @unchecked Sendable {
   /// Keys this app shipped under before `key`.
   private let legacyKeys: [String]
 
-  private let defaults: UserDefaults
+  /// Where the selection is kept, for the scaffold's `@AppStorage` to read the same domain.
+  public let defaults: UserDefaults
 
   /// - Parameters:
   ///   - key: the canonical key. Use `"<slug>.settingsPane"`.
@@ -54,7 +55,7 @@ public struct SettingsSelectionStore: @unchecked Sendable {
     key: String,
     defaultRawValue: String,
     legacyKeys: [String] = [],
-    defaults: UserDefaults = .standard
+    defaults: UserDefaults = SupportDefaults.store
   ) {
     self.key = key
     self.defaultRawValue = defaultRawValue

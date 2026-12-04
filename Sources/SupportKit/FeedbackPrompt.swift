@@ -63,7 +63,8 @@ public final class FeedbackPrompt {
   /// this sitting.
   @ObservationIgnored private var reviewAskedThisSession = false
 
-  public init(keyPrefix: String, threshold: Int = 5, defaults: UserDefaults = .standard) {
+  public init(keyPrefix: String, threshold: Int = 5, defaults: UserDefaults = SupportDefaults.store)
+  {
     self.keyPrefix = keyPrefix
     self.threshold = threshold
     self.defaults = defaults

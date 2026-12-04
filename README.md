@@ -248,7 +248,7 @@ later change to the default reaches everyone who never picked. The palette is th
 ```swift
 SwatchColorPicker(
   "Paper", value: paper, default: .hex(0xF7F5ED), palette: papers
-) { UserDefaults.standard.set($0?.hex, forKey: "app.paper") }
+) { SupportDefaults.store.set($0?.hex, forKey: "app.paper") }
 ```
 
 `SwatchColorWell` is the row's chip on its own, for a layout the row does not fit: a run of
@@ -791,6 +791,39 @@ DrivenLaunch.prepare()          // registers ApplePersistenceIgnoreState, for th
 // applicationWillFinishLaunching:
 DrivenLaunch.keepWindowsFromSaving()   // every window, after each pass of the event loop
 ```
+
+#### Its preferences
+
+`UserDefaults.standard` is shared too, so whatever a driven copy writes there (a setting a check
+flips, a pane Settings opened on, a prompt's counter, the Pro cache) lands live in the copy the
+person is using. `SupportDefaults.store` (in `SupportKit`, 1.31.0) is `.standard` in every launch
+but a driven one, which gets a suite of its own, `<bundle id>.driven`. It starts empty, so a
+driven copy reads the registered defaults rather than the person's values.
+
+Every type in the kit that keeps something in the defaults (`ReviewPrompt`, `FeedbackPrompt`,
+`SettingsSelection` and the scaffold's stored pane, `LoginItem`, `ProStore`, `ReleaseNotes`)
+takes it unless handed another, so bumping the kit is enough for those. An app routes its own:
+
+```swift
+// Each scene's root view: its @AppStorage, and its descendants', read the store.
+ContentView().supportDefaults()
+
+// Where the environment does not reach, name it.
+@AppStorage("app.flag", store: SupportDefaults.store) var flag = false   // on the App, in a Commands
+SupportDefaults.store.set(value, forKey: "app.key")                       // instead of .standard
+```
+
+Three places sit outside a scene root's environment and need `store:` spelled out: an
+`@AppStorage` on the `App` itself, one in a `Commands`, and a view hosted from AppKit
+(`NSHostingView`, `NSHostingController`). The argument and registration domains are shared by
+every `UserDefaults`, so the suite still sees launch arguments and values registered on
+`.standard`; a read of `UserDefaults.argumentDomain` itself stays on `.standard`.
+
+What stays shared is what AppKit writes on its own: window frames and split views saved by
+autosave name, toolbar customisation, the Open panel's last folder, text substitutions. A driven
+copy still never moves or resizes its window.
+
+#### The rest
 
 Everything else a driven copy must keep apart (its documents, its database, a server's port) is
 the app's, and `DrivenLaunch.isRequestedAtLaunch` is what it asks. Cupertino's launch passes no

@@ -56,7 +56,7 @@ public final class ReviewPrompt {
   public init(
     keyPrefix: String,
     threshold: Int = 3,
-    defaults: UserDefaults = .standard,
+    defaults: UserDefaults = SupportDefaults.store,
     currentVersion: @escaping () -> String = { ReviewPrompt.shortVersion() }
   ) {
     self.keyPrefix = keyPrefix
