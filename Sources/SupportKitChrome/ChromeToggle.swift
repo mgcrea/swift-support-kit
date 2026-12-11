@@ -4,11 +4,12 @@ import SwiftUI
 /// turned on for a minute and off again, such as a pinned header, the ground in a 3D view
 /// or a map's life path.
 ///
-/// On, its glass takes the accent at part strength and its symbol its filled variant. The
-/// fleet had three looks for "on" (an accent glyph on plain glass, tinted glass, an accent
-/// glyph on a material circle) and this is the one it keeps: at full strength the glass
-/// deepened an orange accent to a red that read as a warning, and the filled symbol says
-/// "on" to someone who cannot tell the tint apart (Differentiate Without Color).
+/// On, its glass takes the accent at part strength, and its glyph the accent and its filled
+/// variant. The fleet had three looks for "on" (an accent glyph on plain glass, tinted glass,
+/// an accent glyph on a material circle) and this keeps the parts of them that work: at full
+/// strength the glass deepened an orange accent to a red that read as a warning, and the
+/// filled symbol says "on" to someone who cannot tell the colours apart (Differentiate
+/// Without Color).
 public struct ChromeToggle: View {
   private let title: Text
   private let systemImage: String
@@ -46,15 +47,14 @@ public struct ChromeToggle: View {
           Label {
             title
           } icon: {
-            Image(systemName: systemImage)
+            icon
           }
           .labelStyle(.titleAndIcon)
           .padding(.horizontal, 10)
         } else {
-          Image(systemName: systemImage)
+          icon
         }
       }
-      .symbolVariant(isOn ? .fill : .none)
       .frame(minWidth: ChromeMetrics.targetWidth, minHeight: ChromeMetrics.targetHeight)
       .contentShape(.capsule)
     }
@@ -65,6 +65,15 @@ public struct ChromeToggle: View {
     .help(ChromeShortcut.help(help ?? title, shortcut: shortcut))
     .accessibilityLabel(title)
     .accessibilityShowsLargeContentViewer()
+  }
+
+  /// The glyph, filled and in the accent while on. The glass's tint alone is not enough: in
+  /// a window that is not key the glass mutes it, and an "on" toggle beside an "off" one
+  /// looked the same (Calque's 3D view, 2026-12-11).
+  private var icon: some View {
+    Image(systemName: systemImage)
+      .symbolVariant(isOn ? .fill : .none)
+      .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
   }
 
   /// The glass of a toggle that is on or off.
