@@ -47,7 +47,8 @@ public struct ChromeButton<Label: View>: View {
   ///   - shortcut: the menu command's shortcut, named in the help.
   ///   - help: the tooltip, when it should say more than `title`.
   ///   - hint: what pressing it does, when the title says what it shows.
-  ///   - minWidth: so a figure that changes width does not move its neighbours.
+  ///   - minWidth: the label's own least width, inside the button's margins, so a figure
+  ///     that changes width ("1:100", "1:1000") does not move its neighbours.
   public init(
     _ title: Text,
     shortcut: KeyboardShortcut? = nil,
@@ -70,10 +71,9 @@ public struct ChromeButton<Label: View>: View {
   public var body: some View {
     Button(action: action) {
       label
-        .padding(.horizontal, isPadded ? 8 : 0)
-        .frame(
-          minWidth: minWidth ?? ChromeMetrics.targetWidth, minHeight: ChromeMetrics.targetHeight
-        )
+        .frame(minWidth: minWidth)
+        .padding(.horizontal, isPadded ? 6 : 0)
+        .frame(minWidth: ChromeMetrics.targetWidth, minHeight: ChromeMetrics.targetHeight)
         .contentShape(.rect)
     }
     .buttonStyle(.plain)

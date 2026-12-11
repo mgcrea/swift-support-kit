@@ -51,4 +51,6 @@ public enum ChromeMetrics {
   public static let railShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
   /// The rail's margin from the canvas's edge, outside its glass.
   public static let railMargin: CGFloat = 10
+  /// The symbol in the corner of a rail tile whose tool has kinds to choose from.
+  public static let kindsMark = "righttriangle.fill"
 }

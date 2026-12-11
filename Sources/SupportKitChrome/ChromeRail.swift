@@ -71,9 +71,6 @@ public struct ChromeRailRule: View {
 /// The glyph is the app's, and it may tint itself: the tile sets the foreground (the accent
 /// while selected) and a glyph drawn in two tones reads `isSelected` itself.
 public struct ChromeRailTile<Icon: View>: View {
-  /// The mark in the corner of a tile with kinds.
-  public static var kindsMark: String { "righttriangle.fill" }
-
   private let title: Text
   private let isSelected: Bool
   private let hasKinds: Bool
@@ -116,7 +113,7 @@ public struct ChromeRailTile<Icon: View>: View {
         .frame(width: ChromeMetrics.tileSide, height: ChromeMetrics.tileSide)
         .overlay(alignment: .bottomTrailing) {
           if hasKinds {
-            Image(systemName: Self.kindsMark)
+            Image(systemName: ChromeMetrics.kindsMark)
               .font(.system(size: 6))
               .opacity(0.5)
               .padding(2)

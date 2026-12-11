@@ -23,6 +23,12 @@ extension View {
   public func chromePanel(
     cornerRadius: CGFloat = ChromeMetrics.panelCornerRadius
   ) -> some View {
-    glassEffect(.regular, in: .rect(cornerRadius: cornerRadius, style: .continuous))
+    chromePanel(in: .rect(cornerRadius: cornerRadius, style: .continuous))
+  }
+
+  /// A panel on glass of any shape: a capsule for a one-line label with padding of its own,
+  /// or a `ConcentricRectangle` for an iPhone bar that follows the screen's corners.
+  public func chromePanel(in shape: some Shape) -> some View {
+    glassEffect(.regular, in: shape)
   }
 }

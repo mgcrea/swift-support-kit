@@ -32,7 +32,22 @@ public struct ChromeToggle: View {
     shortcut: KeyboardShortcut? = nil,
     help: Text? = nil
   ) {
-    title = Text(titleKey)
+    self.init(
+      Text(titleKey), systemImage: systemImage, isOn: isOn, showsTitle: showsTitle,
+      shortcut: shortcut, help: help)
+  }
+
+  /// A toggle titled by a `Text` the app built: one with a translator's comment, or a
+  /// table of its own.
+  public init(
+    _ title: Text,
+    systemImage: String,
+    isOn: Binding<Bool>,
+    showsTitle: Bool = false,
+    shortcut: KeyboardShortcut? = nil,
+    help: Text? = nil
+  ) {
+    self.title = title
     self.systemImage = systemImage
     _isOn = isOn
     self.showsTitle = showsTitle
