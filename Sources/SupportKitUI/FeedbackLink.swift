@@ -3,17 +3,16 @@ import SwiftUI
 
 /// A link to the feedback form, for placing inside an app's own help sheet.
 ///
-/// **Deliberately unstyled.** It renders a `Label` and nothing else: no
-/// background, no glass, no accent colour, no padding. Glass adoption across the
-/// consuming apps is uneven — some lean on it heavily, several use none at all —
-/// so a component that imposed `.glassEffect` would look pasted-in wherever it
-/// landed in the second group. The host applies its own chrome:
+/// **Unstyled.** It renders a `Label` and nothing else: no background, no
+/// glass, no accent colour, no padding. It goes inside a sheet or a pane the app
+/// already draws, a row among the app's own, so the surrounding view decides how
+/// it looks. Floating over content, wrap it as any other control
+/// (`SupportKitChrome`):
 ///
 /// ```swift
 /// FeedbackLink(app: .silhouette)
 ///     .buttonStyle(.plain)
-///     .padding(.horizontal, 12)
-///     .background(.thinMaterial, in: .capsule)
+///     .chromeBar()
 /// ```
 ///
 /// For the same reason there is no shared `HelpView` in this package. Several

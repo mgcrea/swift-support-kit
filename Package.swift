@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// Eleven products, deliberately split.
+// Twelve products, deliberately split.
 //
 // `SupportKit` is Foundation-only, so it can be unit-tested without a host app
 // and imported from a non-UI module. `SupportKitUI` is the SwiftUI surface. An
@@ -15,9 +15,14 @@ import PackageDescription
 // minor bump for a sidebar metric does not re-review the Help menu.
 //
 // `SupportKitMenuBar` and `SupportKitToolbar` are macOS-only chrome that only
-// some apps draw. The toolbar module is also the one place the package imposes
-// glass, for the reason documented on `ToolbarCaptionLabel`, and an app that
-// links the Help menu should inherit neither.
+// some apps draw, and an app that links the Help menu should inherit neither.
+//
+// `SupportKitChrome` is the floating chrome over an app's content, on both
+// platforms: buttons, toggles, bars, panels and a tool rail, in Liquid Glass. The
+// fleet is all glass (the owner's call, 2026-12-11, replacing an older rule that
+// the package draw none outside the toolbar), and these are the pieces the apps
+// share so that they look and answer alike. Its own product because it is what an
+// app draws over its canvas, which an app wanting only the Help menu has no use for.
 //
 // `SupportKitMemory` is the memory budget for apps that run on-device inference,
 // and it depends on nothing — not even on MLX, which is what it was written for.
@@ -96,6 +101,7 @@ let package = Package(
     .library(name: "SupportKitSettings", targets: ["SupportKitSettings"]),
     .library(name: "SupportKitMenuBar", targets: ["SupportKitMenuBar"]),
     .library(name: "SupportKitToolbar", targets: ["SupportKitToolbar"]),
+    .library(name: "SupportKitChrome", targets: ["SupportKitChrome"]),
     .library(name: "SupportKitSidebar", targets: ["SupportKitSidebar"]),
     .library(name: "SupportKitMemory", targets: ["SupportKitMemory"]),
     .library(name: "SupportKitModels", targets: ["SupportKitModels"]),
@@ -123,6 +129,9 @@ let package = Package(
     // No catalog: every word it draws is the app's, handed over as a key or as
     // data, so there is nothing for `SupportKitLocalizationTests` to hold.
     .target(name: "SupportKitToolbar"),
+    // No catalog, as the toolbar's: every word it draws is the app's, handed over as a key
+    // or as `Text`.
+    .target(name: "SupportKitChrome"),
     // A catalog: the group sheet's labels and the palette's colour names.
     .target(
       name: "SupportKitSidebar",
@@ -156,6 +165,7 @@ let package = Package(
     .testTarget(name: "SupportKitSettingsTests", dependencies: ["SupportKitSettings"]),
     .testTarget(name: "SupportKitMenuBarTests", dependencies: ["SupportKitMenuBar"]),
     .testTarget(name: "SupportKitToolbarTests", dependencies: ["SupportKitToolbar"]),
+    .testTarget(name: "SupportKitChromeTests", dependencies: ["SupportKitChrome"]),
     .testTarget(name: "SupportKitSidebarTests", dependencies: ["SupportKitSidebar"]),
     .testTarget(name: "SupportKitMemoryTests", dependencies: ["SupportKitMemory"]),
     .testTarget(name: "SupportKitModelsTests", dependencies: ["SupportKitModels"]),

@@ -68,17 +68,17 @@ anything in this list. A test asserts it.
 ## Install
 
 ```swift
-.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.31.0"))
+.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.32.0"))
 ```
 
-Eleven products; the main ones are below, and `SupportKitMemory`, `SupportKitModels`,
+Twelve products; the main ones are below, and `SupportKitMemory`, `SupportKitModels`,
 `SupportKitStore`, `SupportKitDriving`, `SupportKitTestHost` and `SupportKitSidebar` have their
 own sections. `SupportKit` is Foundation-only, so it unit-tests without a host app and imports
 from non-UI modules. `SupportKitUI` adds the SwiftUI surface. `SupportKitSettings` adds the
 settings scaffold, kept separate because it is the part that will churn. `SupportKitMenuBar`
 adds the menu bar panel, which is macOS-only. `SupportKitToolbar` adds the two-line toolbar
-controls, also macOS-only, and kept apart because it is the one module that draws glass — see
-[Styling](#styling). `SupportKitStore` is StoreKit's half of Settings ▸ Pro — see
+controls, also macOS-only. `SupportKitChrome` adds the floating chrome over an app's content, on
+both platforms — see [Floating chrome](#floating-chrome). `SupportKitStore` is StoreKit's half of Settings ▸ Pro — see
 [The Pro store](#the-pro-store).
 
 ## The Help menu
@@ -510,6 +510,57 @@ A plain button style leaves a custom label bright in an inactive window while th
 beside it dim. The label steps its text down a level when its window is inactive or the control is
 disabled, so it dims with its neighbours.
 
+## Floating chrome
+
+`SupportKitChrome` (1.32.0) is what floats over an app's content: the controls in a canvas's
+corners, a tool rail, a strip of options, a transport or a find bar. Liquid Glass throughout, at
+one set of sizes (`ChromeMetrics`): a 44-point target on iOS, the pointer's 30 by 28 on the Mac.
+
+```swift
+import SupportKitChrome
+
+ChromeCluster {
+    ChromeToggle("Freeze the Years", systemImage: "pin", isOn: $freezesHeader)
+    ChromeGroup {
+        ChromeButton("Recenter", systemImage: "scope") { recentre() }
+    }
+    ChromeGroup {
+        ChromeButton("Zoom Out", systemImage: "minus", shortcut: .init("-")) { zoomOut() }
+        ChromeButton(Text("Zoom \(title)"), hint: Text("Returns to 100%"), minWidth: 44) {
+            actualSize()
+        } label: {
+            Text(title).monospacedDigit()
+        }
+        ChromeButton("Zoom In", systemImage: "plus", shortcut: .init("+")) { zoomIn() }
+    }
+}
+.padding(ChromeMetrics.margin)
+```
+
+| Piece | What it is |
+|---|---|
+| `ChromeButton` | A glyph or a short value in a full press target, its title the accessibility label, its shortcut named in the help, shown in the Large Content Viewer. No glass of its own |
+| `ChromeGroup` | Buttons on one capsule of interactive glass; one button alone is a group of one |
+| `ChromeToggle` | A view option on its own capsule: on, the glass takes the accent at 40 % and the symbol its fill |
+| `ChromeCluster` | Groups and toggles in one corner: one `GlassEffectContainer`, 8 points apart, text capped at `ChromeMetrics.largestText` |
+| `chromeBar()` | A strip of controls — sliders, fields, segmented pickers — on a capsule of glass that does not bounce |
+| `chromePanel(cornerRadius:)` | A panel or a wide bar on a rounded rectangle of glass (18 by default); padding and margin stay the app's |
+| `ChromeRail`, `ChromeRailTile`, `ChromeRailRule` | A column of tools down a canvas's edge. A tile with kinds has a corner mark and takes a long press |
+| `ChromeShortcut` | "⌘−", "⇧⌘D": a shortcut as a tooltip names it |
+
+### Shortcuts belong to menu commands
+
+A chrome button names its shortcut in its help and does not bind it. Bound on the button, a
+shortcut answers only while the button is on screen, and appears nowhere a person could learn it:
+not in the menu bar, not in Help's search. Bind it on a `Commands` item and pass the same
+`KeyboardShortcut` to the button for its tooltip.
+
+### Interactive or not
+
+Interactive glass bounces under a press, as a button does, and is for controls: a group of
+buttons, a toggle. A bar or a panel holding sliders, fields or text is not interactive, or the
+whole surface would answer a drag on its slider.
+
 ## Grouped sidebars
 
 `SupportKitSidebar` (1.30.0) is what a sidebar of groups with drag and drop shares: a dragged
@@ -873,24 +924,30 @@ or `openUntitledDocumentAndDisplay(true)`.
 
 ## Styling
 
-`FeedbackLink` and `IssueTrackerLink` render a bare `Label` — no background, no glass, no accent
-colour, no padding. Glass adoption differs wildly between apps, and a component that imposed
-`.glassEffect` would look pasted-in wherever it landed in an app that uses none. The host styles
-it:
+The fleet is Liquid Glass throughout (2026-12-11). What floats over an app's content — a canvas's
+controls, a transport, a find bar, a rail — is drawn with `SupportKitChrome`, so that every app's
+look and answer alike; see [Floating chrome](#floating-chrome). The toolbar caption controls draw
+their own glass for a reason of their own: it is the capsule the toolbar would have drawn, replaced
+because the toolbar's clips a two-line label on macOS 27.
+
+`FeedbackLink` and `IssueTrackerLink` render a bare `Label`, because they go inside a sheet or a
+pane the app already draws, as a row among its own. Floating over content, wrap one as any other
+control:
 
 ```swift
 FeedbackLink(app: .silhouette)
     .buttonStyle(.plain)
-    .padding(.horizontal, 12)
-    .background(.thinMaterial, in: .capsule)
+    .chromeBar()
 ```
 
-For the same reason there is no shared `HelpView`. Apps have bespoke help sheets worth keeping.
+There is no shared `HelpView`. Apps have bespoke help sheets worth keeping.
 
-The toolbar caption controls are the exception, on purpose. Their glass is not a look laid over a
-bare control: it is the capsule the toolbar would have drawn, replaced because the toolbar's own
-clips a two-line label on macOS 27. Drawn bare, a caption control would be a label with no
-control around it. See [Toolbar caption controls](#toolbar-caption-controls).
+Nothing here reads Reduce Transparency or Increase Contrast, and no app should offer a setting of
+its own for either: `glassEffect` follows both, turning nearly opaque and gaining an edge, as the
+system's own bars do. What would defeat them is translucency the system cannot see — a material
+with a hand-drawn stroke and shadow, a colour at a fraction of its opacity used as a background —
+which is why the chrome draws only `glassEffect`. Check each new piece in Xcode's Environment
+Overrides with both on.
 
 ## Localization
 
