@@ -68,7 +68,7 @@ anything in this list. A test asserts it.
 ## Install
 
 ```swift
-.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.32.0"))
+.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.33.0"))
 ```
 
 Twelve products; the main ones are below, and `SupportKitMemory`, `SupportKitModels`,
@@ -616,6 +616,9 @@ struct Sidebar: View {
   own reference: Valise's takes files from the Finder too, through one enum of both.
   **`sectionDropOutline`** is the outline alone, for a target wired some other way.
   **`sidebarSelection`** and **`sidebarDropOutline`** draw a single row's; macOS only.
+- **`SidebarTableFeedback`** turns off the table's own selection and drop feedback.
+  `SidebarTableFeedback(dropFeedback: .native)` (1.33.0) keeps the drop feedback for a list whose
+  rows reorder by drag (`.onMove`): the line showing where a row will land is that feedback.
 - **`GroupPalette`** is the ten colour tokens groups store, their colours, their VoiceOver names,
   and a `swatch` for a palette `Picker`, which otherwise draws its images as uncoloured templates.
   **`GroupDetailsSheet`** is New Group and Edit Group over plain values, with an `extra` slot for
