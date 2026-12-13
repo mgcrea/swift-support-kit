@@ -68,7 +68,7 @@ anything in this list. A test asserts it.
 ## Install
 
 ```swift
-.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.33.0"))
+.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.34.0"))
 ```
 
 Twelve products; the main ones are below, and `SupportKitMemory`, `SupportKitModels`,
@@ -349,6 +349,12 @@ an app with its own paywall reads `isProductUnavailable` and calls `start()` for
 - `cacheKey`: a cached unlock draws Unlocked from the first frame; StoreKit's answer still
   corrects it.
 - `onChange`: called when `isPro` changes, never for the initial value.
+- `resetKey` (1.34.0): offers Reset Purchase where the purchase is not real money, an Xcode
+  run or TestFlight, as `AppTransaction` says. `canResetPurchase` tells, and `resetPurchase()`
+  puts the copy back on Free under that key until Buy or Restore, across launches, so the gate
+  and the purchase can be tried again. A copy signed for production drops a leftover reset.
+  Pass `resetPurchase: pro.canResetPurchase ? { pro.resetPurchase() } : nil` to
+  `ProSettingsPane`, which draws the button once Pro is unlocked.
 - `.forced(isPro:price:)`: screenshots, demo mode, and an app not selling yet. StoreKit is
   never touched.
 - A test host with the `.live` client starts nothing and settles locked. A hosted suite that

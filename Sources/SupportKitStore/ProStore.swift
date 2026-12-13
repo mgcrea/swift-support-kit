@@ -48,6 +48,9 @@ public final class ProStore {
     /// Caches the answer for a correct first frame. A cached `true` shows Unlocked at once;
     /// a cached `false` shows unknown until StoreKit answers.
     public var cacheKey: String?
+    /// Offers Reset Purchase where the purchase is not real money (an Xcode run, TestFlight),
+    /// keeping the reset under this key so it outlives a relaunch. Nil offers no reset.
+    public var resetKey: String?
     public var defaults: UserDefaults
     /// Called on every change of `isPro`, after the state is updated, never for the
     /// initial value.
@@ -59,6 +62,7 @@ public final class ProStore {
       mode: Mode = .live,
       upgradeFromPaid: String? = nil,
       cacheKey: String? = nil,
+      resetKey: String? = nil,
       defaults: UserDefaults = SupportDefaults.store,
       onChange: (@MainActor (Bool) -> Void)? = nil
     ) {
@@ -67,6 +71,7 @@ public final class ProStore {
       self.mode = mode
       self.upgradeFromPaid = upgradeFromPaid
       self.cacheKey = cacheKey
+      self.resetKey = resetKey
       self.defaults = defaults
       self.onChange = onChange
     }
@@ -82,6 +87,9 @@ public final class ProStore {
   public private(set) var isPurchasePending = false
   /// Worded and localized by the kit.
   public private(set) var lastError: String?
+  /// Whether `resetPurchase()` is offered: a `resetKey` was given, and `AppTransaction` says
+  /// this copy was not signed by the App Store for real money. False until it answers.
+  public private(set) var canResetPurchase = false
   private(set) var isEntitlementResolved = false
   private(set) var isProductAnswered = false
 
@@ -91,6 +99,7 @@ public final class ProStore {
   @ObservationIgnored var product: ProductInfo?
   @ObservationIgnored var productLoad: Task<Void, Never>?
   @ObservationIgnored private var firstRead: Task<Void, Never>?
+  @ObservationIgnored private var environmentRead: Task<Void, Never>?
   @ObservationIgnored private var listener: Task<Void, Never>?
   @ObservationIgnored private var grants = 0
   @ObservationIgnored private var reads = 0
@@ -157,6 +166,9 @@ public final class ProStore {
         for await update in updates { await self?.handle(update) }
       }
       firstRead = Task { [weak self] in await self?.readFirst() }
+      if configuration.resetKey != nil {
+        environmentRead = Task { [weak self] in await self?.resolveEnvironment() }
+      }
     }
     // The retry: a lookup that failed once (offline at launch, a storefront the product is
     // not sold in) would otherwise leave Unlock dead until the next launch.
@@ -167,6 +179,7 @@ public final class ProStore {
   func settled() async {
     await firstRead?.value
     await productLoad?.value
+    await environmentRead?.value
   }
 
   private func readFirst() async {
@@ -202,7 +215,8 @@ public final class ProStore {
     }
     guard !Task.isCancelled, read == reads, grants == generation else { return }
     isEntitlementResolved = true
-    if purchased {
+    // Read now, not before the await: a reset made while the read was out holds.
+    if purchased, !isReset {
       apply(true, reason: .purchased)
     } else if upgraded == true {
       apply(true, reason: .upgradedFromPaid)
@@ -218,7 +232,8 @@ public final class ProStore {
       if transaction.isRevoked {
         // A revoked Family Sharing grant must not remove the person's own purchase.
         await refresh()
-      } else {
+      } else if !isReset {
+        // A reset holds here too: `updates` can hand the original purchase back at any time.
         grant()
       }
     }
@@ -330,6 +345,9 @@ public final class ProStore {
     do {
       switch try await product.purchase() {
       case .verified(let transaction):
+        // Buying again is what ends a reset: StoreKit hands the original transaction back
+        // without charging.
+        isReset = false
         // Granted here, not re-read: `currentEntitlements` lags behind a purchase.
         if !transaction.isRevoked, entitles(transaction.productID) { grant() }
         await transaction.finish()
@@ -355,6 +373,8 @@ public final class ProStore {
     defer { isWorking = false }
     do {
       try await client.sync()
+      // Restoring is the other way out of a reset.
+      isReset = false
     } catch is CancellationError {
       // The person dismissed the sign-in prompt: they chose not to restore.
       return
@@ -364,6 +384,56 @@ public final class ProStore {
     await drainThenRefresh()
     if !isPro, lastError == nil {
       lastError = localized("No previous purchase was found on this Apple Account.")
+    }
+  }
+
+  // MARK: - Reset
+
+  /// Puts this copy back on Free, so the gate and the purchase behind it can be tried again.
+  /// A flag kept under `resetKey`, not an erasure: nothing in an app can delete a transaction.
+  /// Xcode's Transaction Manager does that for a local run, and Clear Purchase History on the
+  /// sandbox account for TestFlight. Buy or Restore ends it. Ignored unless
+  /// `canResetPurchase`.
+  public func resetPurchase() {
+    guard canResetPurchase else { return }
+    isReset = true
+    lastError = nil
+    isPurchasePending = false
+    apply(false, reason: nil)
+  }
+
+  /// Offers the reset anywhere the purchase is not real money. A `DEBUG` check alone would
+  /// miss TestFlight, a Release build buying in the sandbox; `AppTransaction` says which store
+  /// signed this copy. A copy that has left the sandbox drops a reset set while it was there.
+  private func resolveEnvironment() async {
+    switch await client.originalPurchase() {
+    case .notProduction:
+      canResetPurchase = true
+    case .production:
+      canResetPurchase = false
+      if isReset {
+        isReset = false
+        await refresh()
+      }
+    case .inconclusive:
+      // An Xcode run with no StoreKit configuration has no verified `AppTransaction`; a
+      // Debug build is never real money, so it may reset. A Release copy that cannot tell
+      // keeps what it had.
+      #if DEBUG
+        canResetPurchase = true
+      #endif
+    }
+  }
+
+  private var isReset: Bool {
+    get { configuration.resetKey.map { configuration.defaults.bool(forKey: $0) } ?? false }
+    set {
+      guard let key = configuration.resetKey else { return }
+      if newValue {
+        configuration.defaults.set(true, forKey: key)
+      } else {
+        configuration.defaults.removeObject(forKey: key)
+      }
     }
   }
 

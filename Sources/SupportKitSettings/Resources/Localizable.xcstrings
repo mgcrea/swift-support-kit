@@ -211,6 +211,36 @@
         }
       }
     },
+    "Back to Free on this copy, to try the purchase again. Buy or Restore undoes it.": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zur kostenlosen Version auf dieser Kopie, um den Kauf erneut zu testen. Kaufen oder Wiederherstellen macht es rückgängig."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a la versión gratuita en esta copia para probar de nuevo la compra. Comprar o Restaurar lo deshace."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revient à la version gratuite sur cette copie, pour essayer à nouveau l’achat. Acheter ou Restaurer l’annule."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torna alla versione gratuita su questa copia, per provare di nuovo l’acquisto. Acquista o Ripristina lo annulla."
+          }
+        }
+      }
+    },
     "Bugs, ideas and questions are all welcome, and none of them is a bother. The feedback form and the issue template arrive with your version, macOS, Mac model and language already filled in, where you can read them before anything is sent.": {
       "extractionState": "manual",
       "generatesSymbol": false,
@@ -687,6 +717,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noter %@"
+          }
+        }
+      }
+    },
+    "Reset Purchase": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kauf zurücksetzen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer compra"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser l’achat"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reimposta acquisto"
           }
         }
       }

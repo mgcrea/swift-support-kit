@@ -142,6 +142,7 @@ public struct ProSettingsPane<Notes: View>: View {
   private let purchase: () -> Void
   private let retry: (() -> Void)?
   private let restore: () -> Void
+  private let resetPurchase: (() -> Void)?
 
   /// - Parameters:
   ///   - productName: "Contour Pro", in the app's catalog.
@@ -187,6 +188,7 @@ public struct ProSettingsPane<Notes: View>: View {
     purchase: @escaping () -> Void,
     retry: (() -> Void)? = nil,
     restore: @escaping () -> Void,
+    resetPurchase: (() -> Void)? = nil,
     @ViewBuilder notes: () -> Notes
   ) {
     self.app = app
@@ -205,6 +207,7 @@ public struct ProSettingsPane<Notes: View>: View {
     self.purchase = purchase
     self.retry = retry
     self.restore = restore
+    self.resetPurchase = resetPurchase
   }
 
   private var isUnlocked: Bool { state == .unlocked }
@@ -269,6 +272,15 @@ public struct ProSettingsPane<Notes: View>: View {
         // person who needs it: somebody whose entitlement failed to load.
         Button(localized("Restore Purchase"), action: restore)
           .disabled(Self.restoreIsDisabled(isWorking: isWorking))
+        // Passed only where the purchase is not real money (`ProStore.canResetPurchase`), so
+        // no copy from the App Store ever draws it.
+        if isUnlocked, let resetPurchase {
+          Button(localized("Reset Purchase"), role: .destructive, action: resetPurchase)
+            .disabled(isWorking)
+            .help(
+              localized(
+                "Back to Free on this copy, to try the purchase again. Buy or Restore undoes it."))
+        }
       }
 
       ProFeaturesSection(
@@ -391,14 +403,16 @@ extension ProSettingsPane where Notes == EmptyView {
     installedVersion: String = ReleaseNotes.bundleVersion,
     purchase: @escaping () -> Void,
     retry: (() -> Void)? = nil,
-    restore: @escaping () -> Void
+    restore: @escaping () -> Void,
+    resetPurchase: (() -> Void)? = nil
   ) {
     self.init(
       app: app, productName: productName, state: state, features: features,
       alwaysFree: alwaysFree, isWorking: isWorking, isLoadingProduct: isLoadingProduct,
       errorMessage: errorMessage,
       isPending: isPending, unlockedDetail: unlockedDetail, featuresFooter: featuresFooter,
-      installedVersion: installedVersion, purchase: purchase, retry: retry, restore: restore
+      installedVersion: installedVersion, purchase: purchase, retry: retry, restore: restore,
+      resetPurchase: resetPurchase
     ) { EmptyView() }
   }
 }
