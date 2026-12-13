@@ -68,7 +68,7 @@ anything in this list. A test asserts it.
 ## Install
 
 ```swift
-.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.34.0"))
+.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.35.0"))
 ```
 
 Twelve products; the main ones are below, and `SupportKitMemory`, `SupportKitModels`,
@@ -629,6 +629,9 @@ struct Sidebar: View {
   and a `swatch` for a palette `Picker`, which otherwise draws its images as uncoloured templates.
   **`GroupDetailsSheet`** is New Group and Edit Group over plain values, with an `extra` slot for
   the app's own sections; **`GroupColorGrid`** and **`GroupSymbolGrid`** are its two grids.
+- **`ProgressRing`** (1.35.0) is a run's progress where a row's count sits, a ring filling in the
+  accent, spinning while the fraction is not known yet. Drawn rather than a circular
+  `ProgressView(value:)`, which the Mac greys in a window that is not in front.
 
 ## Rating prompts
 
