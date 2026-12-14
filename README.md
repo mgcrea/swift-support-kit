@@ -616,8 +616,11 @@ struct Sidebar: View {
   dragged onto sidebar rows from elsewhere (Carbone's documents) uses it with row ids and never
   calls `dragBegan`.
 - **`InternalDragReference`** is the payload: an id, under the app's own exported type conforming
-  to `public.data` only, readable by this process alone. The app still declares the type in its
-  Info.plist.
+  to `public.item` only, readable by this process alone. The app still declares the type in its
+  Info.plist. Never `public.data`: SwiftUI hands a data type to other apps as a file promise
+  whatever its visibility, so a row dropped on a web page uploaded its id as a JSON file
+  (Carbone, 2026-12-14). An app moving off `public.data` takes a new identifier too, since its
+  older builds keep declaring the old one as data.
 - **`sectionDropTarget`** takes any `Transferable`, so a section can accept more than the app's
   own reference: Valise's takes files from the Finder too, through one enum of both.
   **`sectionDropOutline`** is the outline alone, for a target wired some other way.

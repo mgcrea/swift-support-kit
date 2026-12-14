@@ -3,15 +3,20 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// What a row dragged within one app carries: an id, and nothing else. The app declares
-/// `contentType`, exported by its Info.plist and conforming to `public.data` only, so another
-/// app the drag reaches finds nothing it can read as text, a URL or a file; and the payload
-/// goes only to this process, since apps such as Files would otherwise take a `public.data`
-/// item as a file of JSON.
+/// `contentType`, exported by its Info.plist and conforming to `public.item` only, so another
+/// app the drag reaches finds nothing it can read as text, a URL or a file.
+///
+/// Never `public.data`. SwiftUI offers a data type to other apps as a file promise, whatever
+/// the representation's visibility: a row dropped on a web page's upload field uploaded the id
+/// as a file of JSON named by the type's description (Carbone, 2026-12-14), and Files would
+/// take it the same way. A type the app declared as data before keeps that declaration in
+/// LaunchServices while any older build is installed, so changing its conformance is not
+/// enough: give it a new identifier.
 ///
 /// ```swift
 /// extension UTType {
 ///   nonisolated static let cadenceRecording = UTType(
-///     exportedAs: "io.mgcrea.cadence.recording", conformingTo: .data)
+///     exportedAs: "io.mgcrea.cadence.recording-row", conformingTo: .item)
 /// }
 ///
 /// nonisolated struct RecordingReference: InternalDragReference {

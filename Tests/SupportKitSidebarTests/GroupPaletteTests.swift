@@ -58,7 +58,7 @@ struct SectionOutlineTests {
 struct InternalDragReferenceTests {
   struct Reference: InternalDragReference {
     static var contentType: UTType {
-      UTType(exportedAs: "io.mgcrea.tests.reference", conformingTo: .data)
+      UTType(exportedAs: "io.mgcrea.tests.reference", conformingTo: .item)
     }
     let id: UUID
   }
