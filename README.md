@@ -68,7 +68,7 @@ anything in this list. A test asserts it.
 ## Install
 
 ```swift
-.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.35.1"))
+.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.36.0"))
 ```
 
 Twelve products; the main ones are below, and `SupportKitMemory`, `SupportKitModels`,
@@ -568,6 +568,16 @@ buttons, a toggle. A bar or a panel holding sliders, fields or text is not inter
 whole surface would answer a drag on its slider.
 
 ## Grouped sidebars
+
+Since 1.36.0, Mac apps can use `LibraryRow` for the title, symbol, availability,
+count or progress, selection and drop highlight. Pass `targeted` when the app
+accepts a drop, including on the selected row if appropriate. `LibraryFooter`
+lays out the add button in the list’s bottom inset.
+
+For folder libraries, add each item’s first directory component to a
+`LibraryFolderIndex` using the same name comparison as the app’s filter. Pass
+its sorted names to `LibraryFolderRows` and keep a `LibraryDisclosureState`
+per sidebar. The app supplies each child row and handles file operations.
 
 `SupportKitSidebar` (1.30.0) is what a sidebar of groups with drag and drop shares: a dragged
 row lights the whole section it would land in, not the row under the pointer, and the rows draw
