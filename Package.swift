@@ -162,6 +162,7 @@ let package = Package(
       resources: [.process("Resources")]
     ),
     .testTarget(name: "SupportKitTests", dependencies: ["SupportKit"]),
+    .testTarget(name: "SupportKitUITests", dependencies: ["SupportKit", "SupportKitUI"]),
     .testTarget(name: "SupportKitSettingsTests", dependencies: ["SupportKitSettings"]),
     .testTarget(name: "SupportKitMenuBarTests", dependencies: ["SupportKitMenuBar"]),
     .testTarget(name: "SupportKitToolbarTests", dependencies: ["SupportKitToolbar"]),

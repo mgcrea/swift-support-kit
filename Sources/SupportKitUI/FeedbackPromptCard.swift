@@ -83,6 +83,12 @@ public struct FeedbackPromptCard: View {
         .buttonStyle(.bordered)
         .padding(.top, 2)
       }
+      #if os(macOS)
+        // A split view probes sidebar insets at zero width. Give the wrapping
+        // text the space left in a 180-point sidebar after two 10-point insets
+        // per side, or a line per character becomes the window's minimum height.
+        .frame(minWidth: 140)
+      #endif
     }
   }
 }
