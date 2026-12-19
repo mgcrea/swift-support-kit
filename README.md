@@ -1021,7 +1021,8 @@ Adding a string means adding its French, German, Italian and Spanish in the same
 
 ## Requirements
 
-macOS 26+ / iOS 26+, Swift 6. The floor follows the consuming apps, every one of which is on 26.
+macOS 26+ / iOS 26+, Swift 6.4 (Xcode 27): the manifest's tools version is 6.4, so Xcode 26 cannot
+resolve the package. The floor follows the consuming apps, every one of which is on 26.
 It was macOS 15 / iOS 17 until 1.6.0, on the reasoning that nothing here needed more — which
 stopped being true when `SupportKitMenuBar` arrived and leaned on the macOS 26 glass button
 styles.
