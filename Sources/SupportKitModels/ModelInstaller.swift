@@ -40,11 +40,26 @@ public enum ModelInstallError: Error, Equatable, LocalizedError {
   }
 }
 
-/// Downloads a model's files one by one into its staging folder, checks each file's size and
-/// SHA-256 against the registry, turns them into the finished model (compiled, or a file or
-/// folder kept as is) and moves it into place. Anything that stops it (an error or
-/// cancellation) deletes the staging folder, so a model is either fully installed or not
-/// there at all, and the previously installed version is untouched until the new one is.
+/// Downloads a model's files one by one, checks each file's size and SHA-256 against the
+/// registry, turns them into the finished model (compiled, or a file or folder kept as is)
+/// and moves it into place. The previously installed version is untouched until the new one
+/// is, and a model is either fully installed or not there at all.
+///
+/// **Resuming.** Each file downloads into `locations.downloads(for:)` under its SHA-256, and
+/// what arrived stays there when an install stops before the end: a lost connection, a full
+/// disk, a cancellation, a quit or a crash. The next install of the same package asks only
+/// for the missing bytes (see `FileFetcher.fetch(_:resuming:progress:)`), and skips a file
+/// that is already whole. A resumed file is trusted no more than a fresh one: it is hashed
+/// whole once complete, and one that does not match is deleted and downloaded once more from
+/// its first byte, so a bad prefix (a crash mid-write, a file that changed upstream) costs a
+/// download, never a wrong model. A fresh download that does not match fails the install.
+///
+/// **Cleaning up.** Whatever stops an install deletes the staging folder, which holds only
+/// hard links to the downloads, so verified files outlive a compile that fails. The downloads
+/// folder goes only when the install lands, with everything else in the model's folder but
+/// the finished model; a download of a file the package no longer pins (an update to another
+/// revision) is deleted when the next install starts; `ModelInstallStore.uninstall` deletes
+/// the whole folder.
 public struct ModelInstaller: Sendable {
   public let locations: ModelLocations
   private let fetcher: any FileFetcher
@@ -67,39 +82,30 @@ public struct ModelInstaller: Sendable {
   ) async throws -> URL {
     let files = FileManager.default
     let staging = locations.staging(for: package.id)
+    let downloads = locations.downloads(for: package.id)
     try? files.removeItem(at: staging)
     do {
       try Self.mappingDiskFull {
         try locations.createRoot()
-        try files.createDirectory(at: staging, withIntermediateDirectories: true)
+        try files.createDirectory(at: downloads, withIntermediateDirectories: true)
       }
+      Self.removeDownloads(in: downloads, notPinnedBy: package)
       let total = package.totalBytes
       let gate = ProgressGate(total: total)
       var done: Int64 = 0
       progress(.downloading(received: 0, total: total))
       for file in package.files {
         try Task.checkCancellation()
-        let base = done
-        let temporary = try await fetch(file, of: package) { received in
-          if gate.admit(base + received) {
-            progress(.downloading(received: base + received, total: total))
-          }
-        }
-        let destination = staging.appending(path: file.path)
-        try Self.mappingDiskFull {
-          try files.createDirectory(
-            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-          try files.moveItem(at: temporary, to: destination)
-        }
+        try await download(
+          file, of: package, to: Self.download(of: file, in: downloads), after: done, gate: gate,
+          progress: progress)
         done += file.bytes
-        gate.reset(to: done)
-        progress(.downloading(received: done, total: total))
-        // After the byte count, not before it: a last file reporting its bytes once more
-        // after the hash would show "downloading" again between "verifying" and the end.
-        progress(.verifying)
-        try Self.verify(destination, against: file, repo: package.source.repo)
       }
       try Task.checkCancellation()
+      try Self.mappingDiskFull {
+        try files.createDirectory(at: staging, withIntermediateDirectories: true)
+        try Self.place(package.files, from: downloads, into: staging)
+      }
       let finished: URL
       switch package.form {
       case .file(let path), .folder(let path):
@@ -117,6 +123,108 @@ public struct ModelInstaller: Sendable {
       try? files.removeItem(at: staging)
       throw error
     }
+  }
+
+  /// Brings one file's download to its full, verified bytes: resumes it, or skips the fetch
+  /// when it is already whole, then hashes it. See the type's comment for what happens when
+  /// the hash does not match.
+  private func download(
+    _ file: ModelFile, of package: ModelPackage, to partial: URL, after done: Int64,
+    gate: ProgressGate, progress: @escaping @Sendable (InstallProgress) -> Void
+  ) async throws {
+    let total = package.totalBytes
+    var pass = 0
+    while true {
+      pass += 1
+      var existing = Self.size(of: partial)
+      if let size = existing, size > file.bytes {
+        try Self.discard(partial)
+        existing = nil
+      }
+      let kept = existing ?? 0
+      if kept > 0 {
+        gate.reset(to: done + kept)
+        progress(.downloading(received: done + kept, total: total))
+      }
+      // A missing file is fetched even when the pin says it is empty.
+      if existing == nil || kept < file.bytes {
+        try await fetch(file, of: package, into: partial) { received in
+          if gate.admit(done + received) {
+            progress(.downloading(received: done + received, total: total))
+          }
+        }
+      }
+      gate.reset(to: done + file.bytes)
+      progress(.downloading(received: done + file.bytes, total: total))
+      // After the byte count, not before it: a last file reporting its bytes once more
+      // after the hash would show "downloading" again between "verifying" and the end.
+      progress(.verifying)
+      do {
+        try Self.verify(partial, against: file, repo: package.source.repo)
+        return
+      } catch {
+        // Thrown, not ignored: a file that stays would be hashed and refused again.
+        try Self.discard(partial)
+        // Bytes this run fetched from the first one are what the source serves: a mismatch
+        // there is the source's, and fetching again would get the same. And never more than
+        // one fresh start per file, whatever the disk does.
+        guard kept > 0, pass < 2 else { throw error }
+      }
+      try Task.checkCancellation()
+    }
+  }
+
+  /// Deletes a download that cannot be used. Already gone is fine; anything else that keeps
+  /// it on disk is an error, so the next pass cannot read the same bad bytes again.
+  private static func discard(_ partial: URL) throws {
+    do {
+      try FileManager.default.removeItem(at: partial)
+    } catch let error as CocoaError where error.code == .fileNoSuchFile {
+      return
+    }
+  }
+
+  /// Where `file`'s bytes collect until the install lands. Named by content, not path, so a
+  /// file an update did not change is not fetched twice, and a download is never resumed
+  /// with another file's bytes.
+  static func download(of file: ModelFile, in downloads: URL) -> URL {
+    downloads.appending(path: file.sha256.lowercased(), directoryHint: .notDirectory)
+  }
+
+  /// Puts every verified download at its path in the staging folder as a hard link, so the
+  /// downloads stay whole whatever happens to staging: a compile that fails, or a cancel
+  /// while it runs, costs a hash of each file on the next install, not a download. A link
+  /// takes no space and the same file can be linked at several paths. Copies where the
+  /// volume refuses a link.
+  static func place(_ pinned: [ModelFile], from downloads: URL, into staging: URL) throws {
+    let files = FileManager.default
+    for file in pinned {
+      let source = download(of: file, in: downloads)
+      let destination = staging.appending(path: file.path)
+      try files.createDirectory(
+        at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+      do {
+        try files.linkItem(at: source, to: destination)
+      } catch {
+        try files.copyItem(at: source, to: destination)
+      }
+    }
+  }
+
+  /// Deletes every download in `downloads` that `package` does not pin: one left by an
+  /// install of another revision, or anything else that has no business there.
+  private static func removeDownloads(in downloads: URL, notPinnedBy package: ModelPackage) {
+    let pinned = Set(package.files.map { $0.sha256.lowercased() })
+    let files = FileManager.default
+    let children = (try? files.contentsOfDirectory(at: downloads, includingPropertiesForKeys: nil))
+    for child in children ?? [] where !pinned.contains(child.lastPathComponent) {
+      try? files.removeItem(at: child)
+    }
+  }
+
+  private static func size(of url: URL) -> Int64? {
+    (try? FileManager.default.attributesOfItem(atPath: url.path())[.size] as? NSNumber)?
+      .int64Value
   }
 
   private func compile(_ model: URL) async throws -> URL {
@@ -140,11 +248,11 @@ public struct ModelInstaller: Sendable {
   }
 
   private func fetch(
-    _ file: ModelFile, of package: ModelPackage,
+    _ file: ModelFile, of package: ModelPackage, into partial: URL,
     progress: @escaping @Sendable (Int64) -> Void
-  ) async throws -> URL {
+  ) async throws {
     do {
-      return try await fetcher.fetch(package.url(for: file), progress: progress)
+      try await fetcher.fetch(package.url(for: file), resuming: partial, progress: progress)
     } catch is CancellationError {
       throw CancellationError()
     } catch let error as URLError where error.code == .cancelled {

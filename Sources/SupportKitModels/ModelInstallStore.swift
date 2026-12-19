@@ -40,7 +40,8 @@ public final class ModelInstallStore {
   @ObservationIgnored private let describe: @Sendable (any Error) -> String
 
   /// Reads what is on disk for every package, and sweeps any staging folder a quit or a crash
-  /// left mid-download. No network.
+  /// left mid-install. No network. Downloads that had not finished are kept: the next
+  /// `install` resumes them (see `ModelInstaller`).
   ///
   /// `describe` turns a failure into the message `state(of:)` carries; the default is the
   /// error's `localizedDescription`.
@@ -149,11 +150,14 @@ public final class ModelInstallStore {
     return task
   }
 
+  /// Stops a running install. The bytes downloaded so far stay on disk, and the next
+  /// `install` resumes from them; `uninstall` deletes them.
   public func cancel(_ id: String) {
     tasks[id]?.cancel()
   }
 
-  /// Cancels any install and deletes the model's folder.
+  /// Cancels any install and deletes the model's folder: the finished model, and any
+  /// download that had not finished.
   public func uninstall(_ id: String) {
     tasks[id]?.cancel()
     tasks[id] = nil

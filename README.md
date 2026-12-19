@@ -68,7 +68,7 @@ anything in this list. A test asserts it.
 ## Install
 
 ```swift
-.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.36.0"))
+.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.37.0"))
 ```
 
 Twelve products; the main ones are below, and `SupportKitMemory`, `SupportKitModels`,
@@ -728,7 +728,7 @@ MemoryPressureWatcher.start { _ in MLX.Memory.clearCache() }
 
 `SupportKitModels`, for apps that download machine-learning models on demand. Each model is
 one or more files in a Hugging Face repository, pinned to a commit and each checked for size
-and SHA-256. The installer fetches them into a staging folder, checks each one, compiles a
+and SHA-256. The installer stages verified files, compiles a
 Core ML package or keeps a weights file or a folder as it is, and moves the result into place:
 
 ```swift
@@ -748,6 +748,15 @@ store.installedURL(of: package.id)  // what to load now, even mid-update
   every file under it, for an MLX model made of shards, a config and a tokenizer.
 - **A model is fully installed or not there at all.** Every exit path deletes the staging
   folder, and a failed or cancelled update leaves the previous version usable.
+- **Use `.folder(path: "")` for files at the repository root.** The installed directory
+  contains only the files listed in the manifest.
+- **Downloads resume on retry.** The default fetcher uses HTTP range requests. Partial
+  files stay in `downloads/` beside staging. The installer checks the full size and
+  digest before using them. Uninstalling removes partial files too.
+- **Custom folders on macOS.** Use `ModelFolder` to persist a security-scoped bookmark.
+  If the folder becomes unavailable, let the user reconnect or reset it. Give
+  `ModelLocations(root:)` a dedicated subdirectory because the installer cleans up
+  other files inside each model directory.
 - **The models folder is excluded from backups.** Everything in it can be downloaded again.
 - **Offline tests.** The network and the Core ML compiler sit behind `FileFetcher` and
   `ModelCompiler`, so the tests serve files from memory.

@@ -79,19 +79,47 @@ enum Fixture {
         files: [file("config.json", config), file("model.safetensors", weights)]),
       form: .folder(path: "m"), artifactName: "\(revision).mlx")
   }
+
+  /// A folder model that is the whole repository: its files at the root and in a
+  /// subfolder, kept with `.folder(path: "")`, as a repository holding nothing but one MLX
+  /// model is.
+  static func rootFolder(id: String = "mlx-root") -> ModelPackage {
+    func file(_ path: String, _ data: Data) -> ModelFile {
+      ModelFile(path: path, bytes: Int64(data.count), sha256: sha256Hex(data))
+    }
+    return ModelPackage(
+      id: id,
+      source: HuggingFaceSource(
+        repo: "test/\(id)", revision: String(repeating: "d", count: 40),
+        files: [
+          file("config.json", config), file("model.safetensors", weights),
+          file("tokenizer/tokenizer.json", manifest),
+        ]),
+      form: .folder(path: ""), artifactName: "model.mlx")
+  }
+
+  /// What the installer keeps of an unfinished download of `file`.
+  static func download(of file: ModelFile, in locations: ModelLocations, id: String) -> URL {
+    ModelInstaller.download(of: file, in: locations.downloads(for: id))
+  }
 }
 
-/// Serves bytes by URL path suffix. Behaviour per suffix: normal data, an error, or hanging
-/// until cancelled.
+/// Serves bytes by URL path suffix. Behaviour per suffix: normal data, an error, hanging
+/// until cancelled, or the connection lost partway. Resumes as a server honouring `Range`
+/// does: a fetch into a partial file sends only the bytes past its end.
 final class FakeFetcher: FileFetcher, @unchecked Sendable {
   enum Response {
     case data(Data)
     case error(any Error)
     case hang
+    /// Sends the body's bytes up to `after`, then loses the connection.
+    case lost(Data, after: Int)
   }
   private let lock = NSLock()
   private var responses: [String: Response]
   private(set) var requested: [URL] = []
+  /// For each fetch, the file's last path component and the byte it resumed from.
+  private var resumes: [(name: String, from: Int64)] = []
   /// How many progress reports each file makes on its way in.
   var reportsPerFile = 2
 
@@ -103,6 +131,7 @@ final class FakeFetcher: FileFetcher, @unchecked Sendable {
       "Manifest.json": .data(Fixture.manifest), "model.mlmodel": .data(Fixture.model),
       "weight.bin": .data(weights), "weights.safetensors": .data(weights),
       "config.json": .data(Fixture.config), "model.safetensors": .data(weights),
+      "tokenizer.json": .data(Fixture.manifest),
     ])
   }
 
@@ -110,11 +139,66 @@ final class FakeFetcher: FileFetcher, @unchecked Sendable {
     lock.withLock { responses[suffix] = response }
   }
 
-  func fetch(_ url: URL, progress: @escaping @Sendable (Int64) -> Void) async throws -> URL {
-    let (response, reports) = lock.withLock {
+  /// The bytes each fetch of the file named `name` resumed from, in order.
+  func resumedFrom(_ name: String) -> [Int64] {
+    lock.withLock { resumes.filter { $0.name == name }.map(\.from) }
+  }
+
+  func requests(endingWith suffix: String) -> Int {
+    lock.withLock { requested.filter { $0.path().hasSuffix(suffix) }.count }
+  }
+
+  private func lookUp(_ url: URL) -> (Response?, Int) {
+    lock.withLock {
       requested.append(url)
       return (responses.first { url.path().hasSuffix($0.key) }?.value, reportsPerFile)
     }
+  }
+
+  func fetch(_ url: URL, resuming partial: URL, progress: @escaping @Sendable (Int64) -> Void)
+    async throws
+  {
+    let (response, reports) = lookUp(url)
+    let files = FileManager.default
+    if !files.fileExists(atPath: partial.path()) {
+      files.createFile(atPath: partial.path(), contents: nil)
+    }
+    let handle = try FileHandle(forWritingTo: partial)
+    defer { try? handle.close() }
+    var offset = Int(try handle.seekToEnd())
+    lock.withLock { resumes.append((url.lastPathComponent, Int64(offset))) }
+    func send(_ body: Data, upTo end: Int) throws {
+      if offset > body.count {
+        // A real server answers 416, and the fetcher starts over.
+        try handle.truncate(atOffset: 0)
+        offset = 0
+      }
+      let end = max(offset, min(end, body.count))
+      try handle.write(contentsOf: body[offset..<end])
+      for report in 1...reports {
+        progress(Int64(offset + (end - offset) * report / reports))
+      }
+    }
+    switch response {
+    case .data(let data)?:
+      try send(data, upTo: data.count)
+    case .lost(let data, let after)?:
+      try send(data, upTo: after)
+      throw URLError(.networkConnectionLost)
+    case .error(let error)?:
+      throw error
+    case .hang?:
+      while true {
+        try Task.checkCancellation()
+        try await Task.sleep(for: .milliseconds(5))
+      }
+    case nil:
+      throw HTTPStatusError(status: 404)
+    }
+  }
+
+  func fetch(_ url: URL, progress: @escaping @Sendable (Int64) -> Void) async throws -> URL {
+    let (response, reports) = lookUp(url)
     switch response {
     case .data(let data)?:
       for report in 1...reports { progress(Int64(data.count * report / reports)) }
@@ -128,9 +212,21 @@ final class FakeFetcher: FileFetcher, @unchecked Sendable {
         try Task.checkCancellation()
         try await Task.sleep(for: .milliseconds(5))
       }
+    case .lost?:
+      throw URLError(.networkConnectionLost)
     case nil:
       throw HTTPStatusError(status: 404)
     }
+  }
+}
+
+/// A fetcher with no way to resume, as an app's own may be: it implements only
+/// `fetch(_:progress:)`, so the installer goes through the protocol's default.
+struct WholeFileFetcher: FileFetcher {
+  let inner: FakeFetcher
+
+  func fetch(_ url: URL, progress: @escaping @Sendable (Int64) -> Void) async throws -> URL {
+    try await inner.fetch(url, progress: progress)
   }
 }
 

@@ -1,7 +1,9 @@
 import Foundation
 
-/// Where models live on disk. One folder per model id; inside it a `staging` folder while a
-/// download runs and the finished model (`ModelPackage.artifactName`) once it is ready.
+/// Where models live on disk. One folder per model id; inside it a `downloads` folder holding
+/// the files of a download that has not finished, a `staging` folder while the finished model
+/// is being put together, and the finished model (`ModelPackage.artifactName`) once it is
+/// ready.
 public struct ModelLocations: Sendable {
   public let root: URL
 
@@ -38,6 +40,14 @@ public struct ModelLocations: Sendable {
 
   public func staging(for id: String) -> URL {
     folder(for: id).appending(path: "staging", directoryHint: .isDirectory)
+  }
+
+  /// The files of an install that has not finished, each named by its SHA-256 and holding
+  /// the bytes that arrived so far, for the next install to resume from. Beside `staging`,
+  /// never inside it: a `.folder(path: "")` model is the whole staging folder, and would
+  /// otherwise carry them into the finished model.
+  public func downloads(for id: String) -> URL {
+    folder(for: id).appending(path: "downloads", directoryHint: .isDirectory)
   }
 
   /// The finished model of `package`, whether or not it is on disk yet.
