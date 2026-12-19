@@ -16,6 +16,13 @@
   /// queue is not drained again, so the pacing and the ack never ran; and the test process's
   /// own loop is the async main's `CFRunLoopRun`, which an event posted from a callout it ran
   /// directly (or while a test awaited) stopped, ending the whole run with exit 0.
+  ///
+  /// Green here is not green on CI. On 2026-11-16, a local `swift test` (SwiftPM 6.4, macOS
+  /// 27.2) ran each test target in a process of its own, while CI (SwiftPM 6.3, macOS 26)
+  /// ran every target's tests in one process. That CI run also moved a remade event's point,
+  /// which macOS 27 never did (see `PointerEvent.rebuilt`). Three of these tests failed there
+  /// and passed in every placement tried here. After a change to the delivery path, wait for
+  /// CI, or open a draft PR to run it before landing.
   @Suite(.serialized) @MainActor struct PointerDeliveryTests {
     /// What a view was sent, when, and when it was done with it.
     struct Seen {

@@ -936,7 +936,8 @@ or `openUntitledDocumentAndDisplay(true)`.
 
 - **Only a Debug build, only under a test host.** `XCTestConfigurationFilePath` is how it
   knows. A Release build keeps an empty `stayInBackground()` and `.automatic`, and
-  `HostedWindow` is not compiled at all.
+  `HostedWindow` is not compiled at all, so a test target built in Release (a benchmark run)
+  needs a stand-in of its own.
 - **An accessory app**: no Dock icon, and never made active, so the person's keystrokes stay
   where they were.
 - **Nothing at launch.** SwiftUI's own app delegate answers `applicationShouldOpenUntitledFile`
