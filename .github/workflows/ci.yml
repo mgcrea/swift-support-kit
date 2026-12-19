@@ -10,17 +10,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One runner, because the floor and the newest are the same thing today: every
-        # consuming app is on macOS 26, so the package declares 26 and macos-latest is 26.
+        # One runner, xcode-27: macOS 27 with Xcode 27's Swift 6.4, which the package's
+        # tools version asks for. macos-latest is macOS 26, whose newest Swift is 6.3, and
+        # Swift 6.3 rejects code that 6.4 accepts.
         #
         # There were two. The floor runner was macos-15 and it existed to catch an API
         # newer than the floor allowed — which it did, correctly, from 1.2.0 onward: it
         # failed on SupportKitMenuBar's `.buttonStyle(.glass)`. Nobody was reading it, so
         # the signal was noise and the test job simply did not run for three releases.
         #
-        # Put the pinned runner back the day macos-latest moves past 26, and pin it to 26
-        # rather than to whatever the oldest consumer happens to be.
-        os: [macos-latest]
+        # A runner pinned to the macOS 26 floor cannot come back: no macOS 26 image has
+        # Swift 6.4. The compiler still checks every API against the declared floor, but
+        # what the package does when it runs on macOS 26 is no longer exercised by CI.
+        os: [xcode-27]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -28,21 +30,29 @@ jobs:
         run: swift --version
       - name: Build
         run: swift build -v
-      # Fails unless swift-testing printed its summary. On macOS 27 (measured locally,
-      # 2026-11-16), the one-process run exits 0 right after PointerDeliveryTests with no
-      # summary, so the later suites never run. On 2026-11-16, CI's macOS 26 runner printed
-      # it, so this guard matters from the day macos-latest moves to 27.
+      # Fails unless every swift-testing process printed a passing summary. On macOS 27 a
+      # test process that opens windows could end with exit 0 partway through, or before
+      # its summary, and `swift test` then passed (measured locally, 2026-11-16 and
+      # 2026-12-19; see MainLoop in SupportKitDrivingTests, which fixed it), so a missing
+      # summary is the only sign. SwiftPM 6.4 runs each test target in a process of its
+      # own, each with its own summary: every run started must have printed one. Without
+      # SF Symbols, which a Mac with SF Pro installed uses, the lines start with ◇ and ✔.
       - name: Test
+        env:
+          SWT_SF_SYMBOLS_ENABLED: "0"
         run: |
           set -o pipefail
           swift test -v 2>&1 | tee test.log
-          grep -E '^✔ Test run with [0-9]+ tests? in [0-9]+ suites? passed' test.log
+          started=$(grep -c '^◇ Test run started\.$' test.log || true)
+          passed=$(grep -cE '^✔ Test run with [0-9]+ tests? in [0-9]+ suites? passed' test.log || true)
+          echo "swift-testing: $passed of $started test runs printed a passing summary"
+          test "$started" -gt 0 && test "$passed" -eq "$started"
 
   # A gate rather than a suggestion: --strict turns every lint finding into a failure.
   # One runner only, and the newest one, because --strict on two swift-format versions fails
   # whenever they disagree about a file neither author nor reviewer touched.
   lint:
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v5
       - name: Lint
