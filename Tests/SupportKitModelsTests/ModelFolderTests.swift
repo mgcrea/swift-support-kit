@@ -25,6 +25,39 @@
       #expect(saved.resolvingSymlinksInPath().path == url.resolvingSymlinksInPath().path)
     }
 
+    @Test func legacyPathIsPreservedUntilReset() throws {
+      let suite = UUID().uuidString
+      let defaults = try #require(UserDefaults(suiteName: suite))
+      defer { defaults.removePersistentDomain(forName: suite) }
+      let folder = ModelFolder(
+        standard: .temporaryDirectory, bookmarkKey: "bookmark", defaults: defaults, pathKey: "path")
+      let saved = URL(filePath: "/Volumes/Offline Disk", directoryHint: .isDirectory)
+      defaults.set(saved.path, forKey: "path")
+      #expect(folder.savedChoice() == .unavailable(saved))
+      #expect(folder.resolve() == .unavailable(saved.path))
+      defaults.set(Data([0]), forKey: "bookmark")
+      #expect(folder.savedChoice() == .unavailable(saved))
+      folder.reset()
+      #expect(folder.savedChoice() == .container)
+      #expect(defaults.object(forKey: "path") == nil)
+    }
+
+    @Test func trashDoesNotReplaceSavedPath() throws {
+      let suite = UUID().uuidString
+      let defaults = try #require(UserDefaults(suiteName: suite))
+      defer { defaults.removePersistentDomain(forName: suite) }
+      let root = URL.temporaryDirectory.appending(path: suite)
+      let trash = root.appending(path: ".Trash/Models")
+      try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+      defer { try? FileManager.default.removeItem(at: root) }
+      let folder = ModelFolder(standard: root, bookmarkKey: "bookmark", defaults: defaults)
+      try folder.persist(trash)
+      defaults.set(root.path, forKey: "bookmark.path")
+      #expect(folder.resolve() == .unavailable(root.path))
+      #expect(defaults.string(forKey: "bookmark.path") == root.path)
+      #expect(ModelFolder.isInTrash(URL(filePath: "/Volumes/Disk/.Trashes/501/Models")))
+    }
+
     @Test func unavailableGrantIsPreservedUntilReset() throws {
       let suite = UUID().uuidString
       let defaults = try #require(UserDefaults(suiteName: suite))

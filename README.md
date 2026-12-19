@@ -68,7 +68,7 @@ anything in this list. A test asserts it.
 ## Install
 
 ```swift
-.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.37.0"))
+.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.38.0"))
 ```
 
 Twelve products; the main ones are below, and `SupportKitMemory`, `SupportKitModels`,
@@ -753,7 +753,14 @@ store.installedURL(of: package.id)  // what to load now, even mid-update
 - **Downloads resume on retry.** The default fetcher uses HTTP range requests. Partial
   files stay in `downloads/` beside staging. The installer checks the full size and
   digest before using them. Uninstalling removes partial files too.
+- **Private downloads.** Pass `ModelDownloadPolicy.configuration` to `URLSessionFetcher`
+  for an ephemeral session without cookies or a cache. Check the target volume with
+  `volumeFreeSpace(at:)` and `insufficientSpace(downloadBytes:available:reclaiming:)`
+  to keep 1 GiB free. Only count bytes you will remove before the download.
 - **Custom folders on macOS.** Use `ModelFolder` to persist a security-scoped bookmark.
+  Pass an existing `pathKey` to preserve a separate path preference. For a live store,
+  compare `savedChoice()` with the current choice on `watchVolumes` events and call
+  `applyChoice(_:relocate:)` only on changes. It holds the old grant through relocation.
   If the folder becomes unavailable, let the user reconnect or reset it. Give
   `ModelLocations(root:)` a dedicated subdirectory because the installer cleans up
   other files inside each model directory.
