@@ -14,8 +14,9 @@
   /// callout rather than from the test, and with the command delivered from a timer inside
   /// that loop. Measured, both: inside a test, which is a job on the main queue, the main
   /// queue is not drained again, so the pacing and the ack never ran; and the test process's
-  /// own loop is the async main's `CFRunLoopRun`, which an event posted from a callout it ran
-  /// directly (or while a test awaited) stopped, ending the whole run with exit 0.
+  /// own loop was the async main's `CFRunLoopRun`, which an event posted from a callout it ran
+  /// directly (or while a test awaited) stopped, ending the whole run with exit 0. The suite
+  /// now runs in `MainLoop`, which outlives a stop.
   ///
   /// Green here is not green on CI. On 2026-11-16, a local `swift test` (SwiftPM 6.4, macOS
   /// 27.2) ran each test target in a process of its own, while CI (SwiftPM 6.3, macOS 26)
@@ -91,7 +92,8 @@
     let window: HostedWindow
     let view: RecordingView
 
-    init() {
+    init() async {
+      await MainLoop.keep()
       DeliveryInFlight.failTheRunIfItEndsInOne()
       NSApplication.shared.setActivationPolicy(.accessory)
       window = HostedWindow(
@@ -174,7 +176,7 @@
       }
       CFRunLoopAddTimer(CFRunLoopGetMain(), deliver, .commonModes)
       // Past the deadline, so that whatever the command still sends is taken here: an
-      // event posted once this returns would end the test process (see the suite's doc).
+      // event posted once this returns would wait in the queue for the next test.
       pump(until: deadline.addingTimeInterval(3))
       withExtendedLifetime(synthesis) {}
       return fromMainQueue ? answeredInTheBlock : answered
@@ -358,10 +360,10 @@
     }
   }
 
-  /// Whether a delivery test is under way. The test process ends with exit 0 when an event is
-  /// posted while its own loop is in charge (see `PointerDeliveryTests`), which a failing
-  /// delivery test can cause, and the run then reports no failure at all: exiting in one
-  /// exits 1 instead.
+  /// Whether a delivery test is under way. The test process ended with exit 0 when an event
+  /// was posted while its own loop was in charge (see `PointerDeliveryTests`), and the run then
+  /// reported no failure at all. `MainLoop` keeps it from ending that way; should anything
+  /// else end it in a delivery test, it exits 1 instead.
   enum DeliveryInFlight {
     nonisolated(unsafe) static var value = false
     nonisolated(unsafe) private static var armed = false

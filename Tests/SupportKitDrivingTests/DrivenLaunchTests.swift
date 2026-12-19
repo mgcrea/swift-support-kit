@@ -10,6 +10,7 @@
   /// A driven copy keeps the person's saved windows apart; a person's copy is left as it was.
   @Suite("Driven launch") @MainActor
   struct DrivenLaunchTests {
+    init() async { await MainLoop.keep() }
 
     @Test func readsTheArgumentsTheChannelReads() {
       for value in ["YES", "yes", "true", "1"] {

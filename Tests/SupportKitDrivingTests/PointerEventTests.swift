@@ -8,6 +8,9 @@
   /// 3D view moves by `deltaX`/`deltaY`, which `NSEvent.mouseEvent(with:…)` leaves at 0, so a
   /// drag that carries none moves nothing there.
   @Suite @MainActor struct PointerEventTests {
+    /// Its windows are never ordered in, but they are the window server's all the same.
+    init() async { await MainLoop.keep() }
+
     /// A window never ordered in: it has a number, and nothing is drawn.
     func window() -> NSWindow {
       let window = NSWindow(
