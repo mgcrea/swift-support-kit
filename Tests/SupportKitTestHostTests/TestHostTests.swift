@@ -1,5 +1,6 @@
 #if os(macOS)
   import AppKit
+  import SupportKitTestSupport
   import Testing
 
   @testable import SupportKitTestHost
@@ -7,6 +8,7 @@
   @Suite("Test host")
   @MainActor
   struct TestHostTests {
+    init() async { await MainLoop.keep() }
 
     /// The variable XCTest sets in the process it loads a test bundle into, and only there.
     @Test func theEnvironmentNamesTheTestHost() {

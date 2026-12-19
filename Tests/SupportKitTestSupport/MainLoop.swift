@@ -17,7 +17,12 @@
   /// after each stop. The main queue, and so every main-actor test, is drained there as the
   /// async main's loop drained it; a test that runs the app's events itself does it inside,
   /// as before. The run still ends as swift-testing ends it, with `exit`.
-  enum MainLoop {
+  ///
+  /// Every suite that makes a window awaits it first, in whatever test target: SwiftPM 6.4 runs
+  /// each target in a process of its own. A window never ordered in has not been seen to end a
+  /// run (30 runs of `SupportKitTestHostTests` alone, 2026-12-19), but nothing promises the
+  /// window server stays silent about it.
+  package enum MainLoop {
     /// Set by the first caller, so that every later one waits for the same entry.
     @MainActor private static var entered: Task<Void, Never>?
 
@@ -25,7 +30,7 @@
     ///
     /// From a timer rather than a performed block: a block that never returns holds every
     /// block queued behind it in the same pass, and a timer holds no other.
-    @MainActor static func keep() async {
+    @MainActor package static func keep() async {
       let entering =
         entered
         ?? Task { @MainActor in

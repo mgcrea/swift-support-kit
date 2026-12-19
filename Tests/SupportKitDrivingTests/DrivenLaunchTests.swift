@@ -3,6 +3,7 @@
   import Foundation
   import SupportKit
   import SupportKitTestHost
+  import SupportKitTestSupport
   import Testing
 
   @testable import SupportKitDriving

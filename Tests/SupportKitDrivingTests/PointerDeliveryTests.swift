@@ -1,6 +1,7 @@
 #if os(macOS) && DEBUG
   import AppKit
   import SupportKitTestHost
+  import SupportKitTestSupport
   import Testing
 
   @testable import SupportKitDriving
