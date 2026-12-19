@@ -30,23 +30,26 @@ jobs:
         run: swift --version
       - name: Build
         run: swift build -v
-      # Fails unless every swift-testing process printed a passing summary. On macOS 27 a
-      # test process that opens windows could end with exit 0 partway through, or before
-      # its summary, and `swift test` then passed (measured locally, 2026-11-16 and
-      # 2026-12-19; see MainLoop in SupportKitDrivingTests, which fixed it), so a missing
-      # summary is the only sign. SwiftPM 6.4 runs each test target in a process of its
-      # own, each with its own summary: every run started must have printed one. Without
-      # SF Symbols, which a Mac with SF Pro installed uses, the lines start with ◇ and ✔.
+      # Fails unless every test target ran its swift-testing run to a passing summary. On
+      # macOS 27 a test process that opens windows could end with exit 0 partway through, or
+      # before its summary, and `swift test` then passed (measured locally, 2026-11-16 and
+      # 2026-12-19; see MainLoop in Tests/SupportKitTestSupport, which fixed it), so a missing
+      # summary is the only sign. SwiftPM 6.4 runs each test target in a process of its own,
+      # one swift-testing run each: there must be as many runs started, and as many passing
+      # summaries, as there are Tests/*Tests folders. A process that dies before its start
+      # line, or a target that never ran, then shows as a short count. Without SF Symbols,
+      # which a Mac with SF Pro installed uses, the lines start with ◇ and ✔.
       - name: Test
         env:
           SWT_SF_SYMBOLS_ENABLED: "0"
         run: |
           set -o pipefail
           swift test -v 2>&1 | tee test.log
+          targets=$(find Tests -mindepth 1 -maxdepth 1 -type d -name '*Tests' | wc -l | tr -d ' ')
           started=$(grep -c '^◇ Test run started\.$' test.log || true)
           passed=$(grep -cE '^✔ Test run with [0-9]+ tests? in [0-9]+ suites? passed' test.log || true)
-          echo "swift-testing: $passed of $started test runs printed a passing summary"
-          test "$started" -gt 0 && test "$passed" -eq "$started"
+          echo "swift-testing: $targets test targets, $started runs started, $passed passing summaries"
+          test "$targets" -gt 0 && test "$started" -eq "$targets" && test "$passed" -eq "$targets"
 
   # A gate rather than a suggestion: --strict turns every lint finding into a failure.
   # One runner only, and the newest one, because --strict on two swift-format versions fails
