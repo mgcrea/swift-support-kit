@@ -66,8 +66,12 @@ actor StoreScript {
 
   // MARK: Values
 
-  nonisolated func transaction(_ id: String = "pro", revoked: Bool = false) -> TransactionInfo {
-    TransactionInfo(productID: id, isRevoked: revoked) { await self.recordFinish(id) }
+  nonisolated func transaction(
+    _ id: String = "pro", revoked: Bool = false, subscription: Bool = false
+  ) -> TransactionInfo {
+    TransactionInfo(productID: id, isRevoked: revoked, isSubscription: subscription) {
+      await self.recordFinish(id)
+    }
   }
 
   nonisolated func product(

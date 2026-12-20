@@ -1680,6 +1680,66 @@
           }
         }
       }
+    },
+    "Included with your subscription. Buy it once to keep it for good.": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In deinem Abo enthalten. Einmal kaufen, und es bleibt dir für immer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incluido en tu suscripción. Cómpralo una vez para conservarlo para siempre."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incluso nel tuo abbonamento. Acquistalo una volta per tenerlo per sempre."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inclus dans votre abonnement. Achetez-le une fois pour le garder pour de bon."
+          }
+        }
+      }
+    },
+    "Keeps Pro for good, after the subscription ends.": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro bleibt dir, auch wenn das Abo endet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conserva Pro para siempre, incluso cuando termine la suscripción."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantiene Pro per sempre, anche dopo la fine dell’abbonamento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garde Pro pour de bon, même après la fin de l’abonnement."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

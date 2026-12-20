@@ -21,11 +21,18 @@ public struct ProductInfo: Sendable {
 public struct TransactionInfo: Sendable {
   public let productID: String
   public let isRevoked: Bool
+  /// Auto-renewable or non-renewing: it gives Pro only while it runs, so it never makes
+  /// `ProStore.ownsPro` true. False for the non-consumable and for a retired one.
+  public let isSubscription: Bool
   public let finish: @Sendable () async -> Void
 
-  public init(productID: String, isRevoked: Bool, finish: @escaping @Sendable () async -> Void) {
+  public init(
+    productID: String, isRevoked: Bool, isSubscription: Bool = false,
+    finish: @escaping @Sendable () async -> Void
+  ) {
     self.productID = productID
     self.isRevoked = isRevoked
+    self.isSubscription = isSubscription
     self.finish = finish
   }
 }

@@ -298,6 +298,12 @@ and is asked for once as the sheet or pane appears; `isLoadingProduct` shows pro
 place while it asks, and leaves Restore enabled. `isPending` draws the kit's note for a
 purchase waiting on Ask to Buy. `ProSettingsPane` takes the same four.
 
+`ProSettingsPane(priceToOwn:)` (1.39.0) is for somebody who has Pro only while a subscription
+runs. With a price, the unlocked pane says Pro is included with their subscription (or the app's
+`unlockedDetail`) rather than thanking them for a purchase, and offers Buy for that price in place
+of Purchased, since buying keeps Pro when the subscription ends. Nil, the default, is the pane as
+before. With `ProStore`, pass `priceToOwn: pro.priceToOwn`.
+
 ### What's New
 
 `ReleaseNotes` is the app's generated `ChangelogRelease` list plus the record of which versions
@@ -342,12 +348,18 @@ from a verified purchase, and lets neither a read that began before a grant nor 
 by a later read have the last word. `purchaseState` feeds `ProSettingsPane`, `ProUpgradeSheet` and `ProBadge`;
 an app with its own paywall reads `isProductUnavailable` and calls `start()` for Try Again.
 
-- `alsoEntitling`: retired product ids that still grant Pro.
+- `alsoEntitling`: other product ids that grant Pro: a retired non-consumable, which its buyers
+  own as they own `productID`, or a subscription that gives Pro while it runs. `ownsPro`
+  (1.39.0) tells them apart, from `TransactionInfo.isSubscription`: true for an unrevoked
+  purchase that is not a subscription, for `upgradeFromPaid`, and for a forced Pro, so a capture
+  never offers Buy; never true while `isPro` is false. `priceToOwn` is `displayPrice` while Pro
+  is on but not owned, and nil otherwise. `purchase()` works while Pro is on, and makes it owned.
 - `upgradeFromPaid`: buyers of the paid app at or before this version get Pro, in
   production only. It is compared with `AppTransaction.originalAppVersion`, which is the
   marketing version on macOS and the **build number** on iOS.
 - `cacheKey`: a cached unlock draws Unlocked from the first frame; StoreKit's answer still
-  corrects it.
+  corrects it. `ownsPro` is cached beside it under `<cacheKey>.owns`; an unlock cached before
+  that key existed reads as owned, so a buyer is never offered Pro before StoreKit answers.
 - `onChange`: called when `isPro` changes, never for the initial value.
 - `resetKey` (1.34.0): offers Reset Purchase where the purchase is not real money, an Xcode
   run or TestFlight, as `AppTransaction` says. `canResetPurchase` tells, and `resetPurchase()`

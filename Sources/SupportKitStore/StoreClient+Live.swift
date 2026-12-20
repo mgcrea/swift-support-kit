@@ -77,7 +77,11 @@ extension ProductInfo {
 
 extension TransactionInfo {
   init(_ transaction: Transaction) {
-    self.init(productID: transaction.productID, isRevoked: transaction.revocationDate != nil) {
+    self.init(
+      productID: transaction.productID, isRevoked: transaction.revocationDate != nil,
+      isSubscription: transaction.productType == .autoRenewable
+        || transaction.productType == .nonRenewable
+    ) {
       await transaction.finish()
     }
   }

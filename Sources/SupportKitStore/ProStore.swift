@@ -38,7 +38,9 @@ public final class ProStore {
   /// Built on the main actor, which is why it is not `Sendable`: it carries `UserDefaults`.
   public struct Configuration {
     public var productID: String
-    /// Retired product ids that still grant Pro.
+    /// Other product ids that grant Pro: a retired non-consumable, which its buyers own as
+    /// they own `productID`, or a subscription that gives Pro while it runs, which they do
+    /// not (`ownsPro`, told apart by `TransactionInfo.isSubscription`).
     public var alsoEntitling: Set<String>
     public var mode: Mode
     /// Buyers of the paid app before this version get Pro: compared, component by component,
@@ -46,7 +48,8 @@ public final class ProStore {
     /// the marketing version on macOS but the **build number** on iOS.
     public var upgradeFromPaid: String?
     /// Caches the answer for a correct first frame. A cached `true` shows Unlocked at once;
-    /// a cached `false` shows unknown until StoreKit answers.
+    /// a cached `false` shows unknown until StoreKit answers. `ownsPro` is cached beside it,
+    /// under this key plus `.owns`; an unlock cached before that key existed reads as owned.
     public var cacheKey: String?
     /// Offers Reset Purchase where the purchase is not real money (an Xcode run, TestFlight),
     /// keeping the reset under this key so it outlives a relaunch. Nil offers no reset.
@@ -78,6 +81,11 @@ public final class ProStore {
   }
 
   public private(set) var isPro = false
+  /// Whether Pro is the person's to keep, rather than on only while a subscription in
+  /// `alsoEntitling` runs: an unrevoked purchase of `productID` or of a retired id, Pro that
+  /// came with the paid app (`upgradeFromPaid`), or `.forced(isPro: true, …)`, which owns
+  /// nothing bought but must never offer Buy in a capture. Never true while `isPro` is false.
+  public private(set) var ownsPro = false
   public private(set) var displayPrice: String?
   public private(set) var isLoadingProduct = false
   public private(set) var unlockReason: UnlockReason?
@@ -119,6 +127,7 @@ public final class ProStore {
     switch configuration.mode {
     case .forced(let isPro, let price):
       self.isPro = isPro
+      ownsPro = isPro
       unlockReason = isPro ? .forced : nil
       displayPrice = price
       isEntitlementResolved = true
@@ -126,6 +135,9 @@ public final class ProStore {
     case .live:
       if let key = configuration.cacheKey, configuration.defaults.bool(forKey: key) {
         isPro = true
+        // Owned unless the cache says otherwise: a buyer must never be offered Pro again,
+        // even for the frame before StoreKit answers.
+        ownsPro = configuration.defaults.object(forKey: Self.ownsKey(key)) as? Bool ?? true
       }
       if isIdle {
         isEntitlementResolved = true
@@ -140,6 +152,13 @@ public final class ProStore {
     if isPro { return .unlocked }
     guard isEntitlementResolved, isProductAnswered else { return .unknown }
     return .locked(price: displayPrice)
+  }
+
+  /// The price of keeping Pro, while it is on only through a subscription: buying makes it
+  /// permanent. Nil when Pro is owned, when it is off (`purchaseState` has the price then),
+  /// and when the product has not loaded. What `ProSettingsPane`'s `priceToOwn` takes.
+  public var priceToOwn: String? {
+    isPro && !ownsPro ? displayPrice : nil
   }
 
   /// The store answered and gave no product, and is not asking again right now. The views
@@ -204,9 +223,14 @@ public final class ProStore {
     reads += 1
     let read = reads
     let generation = generation ?? grants
-    let purchased = await client.isEntitled(to: entitlingIDs)
+    let entitlements = await client.currentEntitlements().filter {
+      entitles($0.productID) && !$0.isRevoked
+    }
+    let purchased = !entitlements.isEmpty
+    let owned = entitlements.contains { !$0.isSubscription }
     var upgraded: Bool? = false
-    if !purchased, let cutoff = configuration.upgradeFromPaid {
+    // Asked of a subscriber too: Pro that came with the paid app outlasts the subscription.
+    if !owned, let cutoff = configuration.upgradeFromPaid {
       switch await client.originalPurchase() {
       case .production(let original): upgraded = Self.version(original, isAtMost: cutoff)
       case .notProduction: upgraded = false
@@ -217,9 +241,11 @@ public final class ProStore {
     isEntitlementResolved = true
     // Read now, not before the await: a reset made while the read was out holds.
     if purchased, !isReset {
-      apply(true, reason: .purchased)
+      // Through a subscription alone, an inconclusive upgrade check (nil) keeps what was
+      // known of ownership.
+      apply(true, reason: .purchased, owns: owned || upgraded == true ? true : upgraded)
     } else if upgraded == true {
-      apply(true, reason: .upgradedFromPaid)
+      apply(true, reason: .upgradedFromPaid, owns: true)
     } else if upgraded == false {
       apply(false, reason: nil)
     }
@@ -234,29 +260,38 @@ public final class ProStore {
         await refresh()
       } else if !isReset {
         // A reset holds here too: `updates` can hand the original purchase back at any time.
-        grant()
+        grant(transaction)
       }
     }
     await transaction.finish()
   }
 
-  func grant() {
+  /// A subscription's renewal leaves ownership as it was: it neither gives Pro for good nor
+  /// takes away the Pro somebody bought.
+  func grant(_ transaction: TransactionInfo) {
     grants += 1
-    apply(true, reason: .purchased)
+    apply(true, reason: .purchased, owns: transaction.isSubscription ? nil : true)
   }
 
-  private func apply(_ value: Bool, reason: UnlockReason?) {
+  /// `owns` nil keeps what was known of ownership; turning Pro off always drops it.
+  private func apply(_ value: Bool, reason: UnlockReason?, owns: Bool? = nil) {
     let changed = value != isPro
     isEntitlementResolved = true
     isPro = value
+    ownsPro = value && (owns ?? ownsPro)
     unlockReason = value ? reason : nil
     if value {
       isPurchasePending = false
       lastError = nil
     }
-    if let key = configuration.cacheKey { configuration.defaults.set(value, forKey: key) }
+    if let key = configuration.cacheKey {
+      configuration.defaults.set(value, forKey: key)
+      configuration.defaults.set(ownsPro, forKey: Self.ownsKey(key))
+    }
     if changed { configuration.onChange?(value) }
   }
+
+  nonisolated static func ownsKey(_ cacheKey: String) -> String { cacheKey + ".owns" }
 
   private var entitlingIDs: Set<String> {
     configuration.alsoEntitling.union([configuration.productID])
@@ -330,7 +365,8 @@ public final class ProStore {
   // MARK: - Purchase
 
   /// Buys. Asks the store for the product again first when it has none. Ignored while a
-  /// purchase or restore is in flight.
+  /// purchase or restore is in flight. Works while Pro is on too: somebody with Pro through a
+  /// subscription buys it to keep it (`priceToOwn`).
   public func purchase() async {
     guard runsStoreKit, !isWorking else { return }
     isWorking = true
@@ -348,8 +384,9 @@ public final class ProStore {
         // Buying again is what ends a reset: StoreKit hands the original transaction back
         // without charging.
         isReset = false
-        // Granted here, not re-read: `currentEntitlements` lags behind a purchase.
-        if !transaction.isRevoked, entitles(transaction.productID) { grant() }
+        // Granted here, not re-read: `currentEntitlements` lags behind a purchase. Bought
+        // while a subscription already gives Pro, this is what makes it owned.
+        if !transaction.isRevoked, entitles(transaction.productID) { grant(transaction) }
         await transaction.finish()
       case .unverified(let reason):
         lastError = localized("The purchase could not be verified: \(reason)")

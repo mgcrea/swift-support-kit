@@ -136,6 +136,7 @@ public struct ProSettingsPane<Notes: View>: View {
   private let errorMessage: String?
   private let isPending: Bool
   private let unlockedDetail: LocalizedStringKey?
+  private let priceToOwn: String?
   private let featuresFooter: LocalizedStringKey?
   private let notes: Notes
   private let installedVersion: String
@@ -166,7 +167,14 @@ public struct ProSettingsPane<Notes: View>: View {
   ///     **app's** catalog. Nil draws the package's thank-you. For an app that
   ///     gives Pro to people who paid for it before Pro existed (D1Explorer,
   ///     R2Explorer and DevPulse were paid downloads first), which is the one
-  ///     unlocked state a plain "thank you" does not explain.
+  ///     unlocked state a plain "thank you" does not explain. With `priceToOwn`, it
+  ///     replaces the kit's "included with your subscription" sentence instead.
+  ///   - priceToOwn: the price of keeping Pro, for somebody who has it only while a
+  ///     subscription runs (`ProStore.priceToOwn`). While the state is `.unlocked`, the
+  ///     pane then says Pro is included rather than thanking them for a purchase, and
+  ///     offers Buy for it in place of Purchased: they already have every feature, and
+  ///     buying keeps them when the subscription ends. Nil, the default, is the pane as it
+  ///     was. Never pass a price to somebody who owns Pro.
   ///   - purchase: buy, or open the app's upgrade sheet. The pane never calls
   ///     StoreKit itself.
   ///   - retry: asks the store again, `{ pro.start() }`. With it, a product that did not
@@ -183,6 +191,7 @@ public struct ProSettingsPane<Notes: View>: View {
     errorMessage: String? = nil,
     isPending: Bool = false,
     unlockedDetail: LocalizedStringKey? = nil,
+    priceToOwn: String? = nil,
     featuresFooter: LocalizedStringKey? = nil,
     installedVersion: String = ReleaseNotes.bundleVersion,
     purchase: @escaping () -> Void,
@@ -201,6 +210,7 @@ public struct ProSettingsPane<Notes: View>: View {
     self.errorMessage = errorMessage
     self.isPending = isPending
     self.unlockedDetail = unlockedDetail
+    self.priceToOwn = priceToOwn
     self.featuresFooter = featuresFooter
     self.notes = notes()
     self.installedVersion = installedVersion
@@ -220,6 +230,16 @@ public struct ProSettingsPane<Notes: View>: View {
   /// Whether the action shows progress: a purchase or restore, or asking for the product again.
   nonisolated static func actionShowsProgress(isWorking: Bool, isLoadingProduct: Bool) -> Bool {
     isWorking || isLoadingProduct
+  }
+
+  /// The price Buy shows while Pro is unlocked: `priceToOwn`, and only while unlocked. Nil
+  /// draws Purchased. Locked, the price comes from the state, never from here.
+  nonisolated static func unlockedOffer(state: ProPurchaseState, priceToOwn: String?) -> String? {
+    state == .unlocked ? priceToOwn : nil
+  }
+
+  private var unlockedOffer: String? {
+    Self.unlockedOffer(state: state, priceToOwn: priceToOwn)
   }
 
   /// Only a purchase or restore in flight disables Restore, never a product lookup.
@@ -308,9 +328,17 @@ public struct ProSettingsPane<Notes: View>: View {
     case .unknown:
       EmptyView()
     case .unlocked:
-      Label(localized("Purchased"), systemImage: "checkmark")
-        .foregroundStyle(.secondary)
-        .font(.callout)
+      if let price = unlockedOffer {
+        // Bordered, not prominent: nothing is locked, and this is an offer, not a gate.
+        Button(localized("Buy for \(price)"), action: purchase)
+          .buttonStyle(.bordered)
+          .disabled(isWorking)
+          .help(localized("Keeps Pro for good, after the subscription ends."))
+      } else {
+        Label(localized("Purchased"), systemImage: "checkmark")
+          .foregroundStyle(.secondary)
+          .font(.callout)
+      }
     case .locked(let price?):
       Button(localized("Buy for \(price)"), action: purchase)
         .buttonStyle(.borderedProminent)
@@ -329,7 +357,8 @@ public struct ProSettingsPane<Notes: View>: View {
   }
 
   /// The app's `unlockedDetail` when it passed one and Pro is unlocked, otherwise the
-  /// package's sentence for the state.
+  /// package's sentence for the state: while Pro is unlocked and offered to own, that it is
+  /// included, not a thank-you for a purchase that was never made.
   private var statusText: Text {
     if state == .unlocked, let unlockedDetail { return Text(unlockedDetail) }
     return Text(statusDetail)
@@ -338,6 +367,8 @@ public struct ProSettingsPane<Notes: View>: View {
   private var statusDetail: String {
     switch state {
     case .unknown: localized("Checking your purchase…")
+    case .unlocked where unlockedOffer != nil:
+      localized("Included with your subscription. Buy it once to keep it for good.")
     case .unlocked:
       localized("Everything is unlocked. Thank you for supporting \(app.displayName).")
     case .locked(nil) where retry != nil: localized("The App Store could not be reached.")
@@ -399,6 +430,7 @@ extension ProSettingsPane where Notes == EmptyView {
     errorMessage: String? = nil,
     isPending: Bool = false,
     unlockedDetail: LocalizedStringKey? = nil,
+    priceToOwn: String? = nil,
     featuresFooter: LocalizedStringKey? = nil,
     installedVersion: String = ReleaseNotes.bundleVersion,
     purchase: @escaping () -> Void,
@@ -410,7 +442,8 @@ extension ProSettingsPane where Notes == EmptyView {
       app: app, productName: productName, state: state, features: features,
       alwaysFree: alwaysFree, isWorking: isWorking, isLoadingProduct: isLoadingProduct,
       errorMessage: errorMessage,
-      isPending: isPending, unlockedDetail: unlockedDetail, featuresFooter: featuresFooter,
+      isPending: isPending, unlockedDetail: unlockedDetail, priceToOwn: priceToOwn,
+      featuresFooter: featuresFooter,
       installedVersion: installedVersion, purchase: purchase, retry: retry, restore: restore,
       resetPurchase: resetPurchase
     ) { EmptyView() }

@@ -35,3 +35,24 @@ struct ProSettingsPaneRetryTests {
         == .working)
   }
 }
+
+@Suite("Pro pane: buying Pro that a subscription includes")
+struct ProSettingsPaneOwnOfferTests {
+  @Test("Unlocked with a price to own offers Buy for it")
+  func unlockedWithAPrice() {
+    #expect(
+      ProSettingsPane<EmptyView>.unlockedOffer(state: .unlocked, priceToOwn: "$9.99") == "$9.99")
+  }
+
+  @Test("Unlocked without one is Purchased, as before")
+  func unlockedWithoutAPrice() {
+    #expect(ProSettingsPane<EmptyView>.unlockedOffer(state: .unlocked, priceToOwn: nil) == nil)
+  }
+
+  @Test("Never offered while locked or unknown: the locked price is the state's")
+  func neverWhileLocked() {
+    for state in [ProPurchaseState.locked(price: "$9.99"), .locked(price: nil), .unknown] {
+      #expect(ProSettingsPane<EmptyView>.unlockedOffer(state: state, priceToOwn: "$9.99") == nil)
+    }
+  }
+}
