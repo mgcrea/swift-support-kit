@@ -9,6 +9,7 @@ struct ProStorePurchaseTests {
   func readyStore(_ script: StoreScript, _ product: ProductInfo) async -> ProStore {
     await script.setProducts([product])
     let store = makeStore(script)
+    store.recoveryPauses = [.zero, .milliseconds(20)]
     store.start()
     await store.settled()
     return store
@@ -175,5 +176,118 @@ struct ProStorePurchaseTests {
     await store.restore()
     #expect(await script.purchases == 0)
     #expect(await script.syncs == 0)
+  }
+
+  // MARK: A call that fails for a payment that went through
+
+  /// Buys while `updates` delivers the purchase, and only then lets the call end with `end`.
+  func buyWithGrantFirst(
+    _ end: @escaping @Sendable () throws -> PurchaseOutcome
+  ) async -> ProStore {
+    let script = StoreScript()
+    let gate = Gate()
+    let store = await readyStore(
+      script,
+      ProductInfo(id: "pro", displayPrice: "$5.99") {
+        await gate.wait()
+        return try end()
+      })
+    let buying = Task { await store.purchase() }
+    script.updatesContinuation.yield(.verified(script.transaction()))
+    for _ in 0..<2000 where !store.isPro { try? await Task.sleep(for: .milliseconds(1)) }
+    gate.open()
+    await buying.value
+    return store
+  }
+
+  @Test("A failure after the purchase was granted shows no error")
+  func failureAfterGrantIsSilent() async {
+    let thrown = await buyWithGrantFirst { throw StoreScript.Unreachable() }
+    #expect(thrown.isPro)
+    #expect(thrown.lastError == nil)
+    let unverified = await buyWithGrantFirst { .unverified(reason: "Bad receipt") }
+    #expect(unverified.isPro)
+    #expect(unverified.lastError == nil)
+  }
+
+  @Test("Pending after the purchase was granted leaves no note")
+  func pendingAfterGrantIsSilent() async {
+    let store = await buyWithGrantFirst { .pending }
+    #expect(store.isPro)
+    #expect(!store.isPurchasePending)
+  }
+
+  @Test("A failed call whose transaction is waiting unfinished unlocks, without an error")
+  func failureWithUnfinishedTransactionUnlocks() async {
+    let script = StoreScript()
+    let store = await readyStore(script, script.failingProduct())
+    await script.setUnfinished([.verified(script.transaction())])
+    await store.purchase()
+    #expect(store.isPro)
+    #expect(store.lastError == nil)
+    #expect(await script.finished == ["pro"])
+  }
+
+  @Test("A failed call whose purchase is already an entitlement unlocks, without an error")
+  func failureWithEntitlementUnlocks() async {
+    let script = StoreScript()
+    let store = await readyStore(script, script.product(outcome: .unverified(reason: "Bad")))
+    await script.setEntitlements([script.transaction()])
+    await store.purchase()
+    #expect(store.isPro)
+    #expect(store.lastError == nil)
+  }
+
+  @Test("A transaction that comes just after the failure unlocks, without an error")
+  func failureBeforeTheTransactionUnlocks() async {
+    let script = StoreScript()
+    let store = await readyStore(script, script.failingProduct())
+    store.recoveryPauses = [.zero, .milliseconds(300)]
+    let buying = Task { await store.purchase() }
+    for _ in 0..<2000 where await script.purchases == 0 {
+      try? await Task.sleep(for: .milliseconds(1))
+    }
+    try? await Task.sleep(for: .milliseconds(50))
+    #expect(!store.isPro)
+    #expect(store.lastError == nil)
+    script.updatesContinuation.yield(.verified(script.transaction()))
+    await buying.value
+    #expect(store.isPro)
+    #expect(store.lastError == nil)
+  }
+
+  @Test("A revoked transaction beside the new one does not lock what was just bought")
+  func revokedBesideTheNewOneKeepsPro() async {
+    let script = StoreScript()
+    let store = await readyStore(script, script.failingProduct())
+    await script.setUnfinished([
+      .verified(script.transaction()), .verified(script.transaction(revoked: true)),
+    ])
+    await store.purchase()
+    #expect(store.isPro)
+    #expect(store.lastError == nil)
+  }
+
+  @Test("A look that never answers does not hold the error back")
+  func stalledRecoveryStillFails() async {
+    let script = StoreScript()
+    let store = await readyStore(script, script.failingProduct())
+    store.recoveryPauses = [.zero]
+    store.recoveryTimeout = .milliseconds(50)
+    let gate = await script.gateEntitlements()
+    await store.purchase()
+    #expect(store.lastError != nil)
+    #expect(!store.isWorking)
+    gate.open()
+  }
+
+  @Test("A failed purchase with nothing bought still says so, and stays locked")
+  func realFailureIsShown() async {
+    let script = StoreScript()
+    let store = await readyStore(script, script.failingProduct())
+    await store.purchase()
+    #expect(!store.isPro)
+    #expect(store.lastError != nil)
+    #expect(!store.isWorking)
   }
 }

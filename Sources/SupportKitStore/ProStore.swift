@@ -96,6 +96,10 @@ public final class ProStore {
   @ObservationIgnored private var reads = 0
   /// How long a product lookup may take before it counts as unanswered.
   @ObservationIgnored var productTimeout: Duration = .seconds(30)
+  /// The waits before each look for a purchase whose call failed: its transaction can come a
+  /// moment after the failure.
+  @ObservationIgnored var recoveryPauses: [Duration] = [.zero, .seconds(1), .seconds(1)]
+  @ObservationIgnored var recoveryTimeout: Duration = .seconds(5)
 
   public convenience init(_ configuration: Configuration, client: StoreClient = .live) {
     self.init(
@@ -324,7 +328,9 @@ public final class ProStore {
     defer { isWorking = false }
     await ensureProduct()
     guard let product else {
-      lastError = localized("The App Store did not return the purchase. Try again in a moment.")
+      if !isPro {
+        lastError = localized("The App Store did not return the purchase. Try again in a moment.")
+      }
       return
     }
     do {
@@ -334,17 +340,53 @@ public final class ProStore {
         if !transaction.isRevoked, entitles(transaction.productID) { grant() }
         await transaction.finish()
       case .unverified(let reason):
-        lastError = localized("The purchase could not be verified: \(reason)")
+        storeLog.error("The purchase came back unverified: \(reason, privacy: .public)")
+        await failPurchase(localized("The purchase could not be verified: \(reason)"))
       case .pending:
-        isPurchasePending = true
+        // Not over a purchase `updates` delivered while this call was out.
+        isPurchasePending = !isPro
       case .cancelled:
         break
       }
     } catch is CancellationError {
       // Dismissed, by the person or by the task: nothing to say.
     } catch {
-      lastError = error.localizedDescription
+      storeLog.error("The purchase failed: \(String(reflecting: error), privacy: .public)")
+      await failPurchase(error.localizedDescription)
     }
+  }
+
+  /// Shows `message` only when the purchase really did not go through. StoreKit can fail the
+  /// call for a payment that succeeded: the transaction then arrives through `updates`, maybe
+  /// before the call returns, or waits in `unfinished`. An error over an unlocked Pro got an
+  /// app rejected (guideline 2.1(b), 2026-12-22).
+  private func failPurchase(_ message: String) async {
+    for pause in recoveryPauses where !isPro {
+      try? await Task.sleep(for: pause)
+      await recoverPurchase()
+    }
+    if !isPro { lastError = message }
+  }
+
+  /// Grants a purchase whose call failed, and never locks: finding nothing says nothing about
+  /// the Pro somebody already has, so this is not `refresh()`, which can turn Pro off.
+  private func recoverPurchase() async {
+    let client = client
+    // Bounded: Buy and Restore both wait while this runs.
+    let unfinished = try? await Self.answer(within: recoveryTimeout) { await client.unfinished() }
+    for case .verified(let transaction) in unfinished ?? [] where isPurchase(transaction) {
+      grant()
+      await transaction.finish()
+    }
+    guard !isPro else { return }
+    let entitlements = try? await Self.answer(within: recoveryTimeout) {
+      await client.currentEntitlements()
+    }
+    if entitlements?.contains(where: isPurchase) == true { grant() }
+  }
+
+  private func isPurchase(_ transaction: TransactionInfo) -> Bool {
+    entitles(transaction.productID) && !transaction.isRevoked
   }
 
   /// `AppStore.sync()`, then what it brought back. Says so when there is still nothing.
