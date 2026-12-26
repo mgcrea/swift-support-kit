@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import StoreKit
 import SupportKit
 import os
 
@@ -268,6 +269,48 @@ public final class ProStore {
       }
     }
     await transaction.finish()
+  }
+
+  /// Takes a transaction StoreKit handed to a view rather than to `Transaction.updates`: a
+  /// product in `alsoEntitling` sold by a `SubscriptionStoreView` or a `StoreView`. A sheet that
+  /// sets `onInAppPurchaseCompletion` keeps its transaction to itself, so without this the
+  /// purchase opens Pro only at the next launch. Pass what that action or
+  /// `currentEntitlementTask(for:)` gives; the same transaction twice does nothing more.
+  ///
+  /// An entitling one grants, a revoked one re-reads, and either is finished; another product's
+  /// is left alone, unfinished, for whoever sells it. There is no nil to pass, on purpose:
+  /// `currentEntitlements` lags behind a purchase, so a view that has nothing yet is no reason
+  /// to lock what was just bought. A subscription that lapses is seen at the next launch.
+  public func accept(_ result: VerificationResult<Transaction>) async {
+    var expires: Date?
+    if case .verified(let transaction) = result { expires = transaction.expirationDate }
+    await accept(TransactionUpdate(result), expires: expires)
+  }
+
+  func accept(_ update: TransactionUpdate, expires: Date?) async {
+    guard runsStoreKit, case .verified(let transaction) = update, entitles(transaction.productID)
+    else { return }
+    // A task of its own: closing the view cancels the view's, and a cancelled read drops its
+    // answer after it has already overtaken the one before it.
+    await Task { await take(transaction, expires: expires) }.value
+  }
+
+  private func take(_ transaction: TransactionInfo, expires: Date?) async {
+    // The launch's read has the first word, for a while: a grant discards a read still out, and
+    // with it what that one was about to say of ownership.
+    if let firstRead {
+      _ = try? await Self.answer(within: recoveryTimeout) { await firstRead.value }
+    }
+    if let expires, expires <= .now {
+      // Past its date it may still run, in a billing grace period: only the App Store knows.
+      await refresh()
+    } else if isPro, !transaction.isRevoked {
+      // Every view that shows the offer hands over a running subscription as it appears. Pro is
+      // on already, and granting again would discard a read for nothing.
+      await transaction.finish()
+    } else {
+      await handle(.verified(transaction))
+    }
   }
 
   /// A subscription's renewal leaves ownership as it was: it neither gives Pro for good nor

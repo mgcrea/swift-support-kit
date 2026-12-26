@@ -68,7 +68,7 @@ anything in this list. A test asserts it.
 ## Install
 
 ```swift
-.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.38.0"))
+.package(url: "https://github.com/mgcrea/swift-support-kit.git", .upToNextMinor(from: "1.40.0"))
 ```
 
 Twelve products; the main ones are below, and `SupportKitMemory`, `SupportKitModels`,
@@ -354,6 +354,18 @@ an app with its own paywall reads `isProductUnavailable` and calls `start()` for
   purchase that is not a subscription, for `upgradeFromPaid`, and for a forced Pro, so a capture
   never offers Buy; never true while `isPro` is false. `priceToOwn` is `displayPrice` while Pro
   is on but not owned, and nil otherwise. `purchase()` works while Pro is on, and makes it owned.
+- `accept(_:)` (1.40.0): a subscription bought in a `SubscriptionStoreView` whose sheet sets
+  `onInAppPurchaseCompletion` never reaches `Transaction.updates`, so Pro would open only at the
+  next launch. Hand its transaction over, from that action or from a view:
+
+  ```swift
+  .currentEntitlementTask(for: subscriptionID) { state in
+    if let result = state.transaction ?? nil { await pro.accept(result) }
+  }
+  ```
+
+  It grants, finishes the transaction, and never locks for want of one: a subscription that
+  lapses while the app runs is seen at the next launch.
 - `upgradeFromPaid`: buyers of the paid app at or before this version get Pro, in
   production only. It is compared with `AppTransaction.originalAppVersion`, which is the
   marketing version on macOS and the **build number** on iOS.
