@@ -944,10 +944,16 @@ every `UserDefaults`, so the suite still sees launch arguments and values regist
 `.standard`; a read of `UserDefaults.argumentDomain` itself stays on `.standard`.
 
 AppKit writes to `.standard` on its own too. `keepWindowsFromSaving()` covers the frames of
-windows and split views and the items of a customised toolbar (1.41.0): a driven copy opens where
-the person's would, with the toolbar's default items, and saves none of it. `frameAutosaveName` is
-therefore empty in a driven copy, so nothing may find a window by it. What stays shared is the Open panel's last
-folder, text substitutions, and a table's columns when the app gives it an autosave name.
+windows and split views and the items of a customised toolbar (1.41.0): a driven copy opens
+where the person's would, with the toolbar's default items, and saves none of it.
+`frameAutosaveName` is therefore empty in a driven copy, so nothing may find a window by it.
+
+`SupportClipboard.copy`, which About's Copy uses, writes a pasteboard named `<bundle id>.driven`
+instead of the person's clipboard (1.41.0); an app that names `NSPasteboard.general` itself
+still writes theirs.
+
+What stays shared is the Open panel's last folder, text substitutions, and a table's columns
+when the app gives it an autosave name.
 
 #### The rest
 

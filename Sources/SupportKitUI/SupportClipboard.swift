@@ -1,3 +1,5 @@
+import SupportKit
+
 #if os(macOS)
   import AppKit
 #else
@@ -22,13 +24,28 @@ public enum SupportClipboard {
   /// paste target to prefer. The symptom is a paste that yields something the
   /// user copied two actions ago, which reads as the button not having worked.
   /// `UIPasteboard.string` replaces the item outright.
+  ///
+  /// A driven copy (`SupportDefaults`) writes a pasteboard of its own, since the general one is
+  /// what the person at the Mac is about to paste.
   public static func copy(_ text: String) {
     #if os(macOS)
-      let pasteboard = NSPasteboard.general
+      let pasteboard = pasteboard()
       pasteboard.clearContents()
       pasteboard.setString(text, forType: .string)
     #else
       UIPasteboard.general.string = text
     #endif
   }
+
+  #if os(macOS)
+    /// The general pasteboard, or the one a driven copy has instead, named as its suite is.
+    static func pasteboard(
+      isDriven: Bool = SupportDefaults.isSeparate,
+      bundleIdentifier: String? = Bundle.main.bundleIdentifier
+    ) -> NSPasteboard {
+      guard isDriven, let bundleIdentifier else { return .general }
+      return NSPasteboard(
+        name: NSPasteboard.Name(SupportDefaults.drivenSuiteName(for: bundleIdentifier)))
+    }
+  #endif
 }
