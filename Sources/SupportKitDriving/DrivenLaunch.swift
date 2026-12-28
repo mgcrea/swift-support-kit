@@ -10,7 +10,7 @@ import Foundation
 /// `apple_desktop_launch` with a `path` and `channel: true`. The two share the bundle id, so they
 /// share the sandbox container, the preferences and the saved window state. Left alone, the
 /// driven copy reopens the windows the person's copy saved, and saves its own over them, so the
-/// person's next launch restores what an agent had open.
+/// person's next launch restores what an agent had open, where the agent left it.
 ///
 /// Two calls keep that apart:
 ///
@@ -77,19 +77,31 @@ public enum DrivenLaunch {
     /// each pass of the event loop, whatever opened it (a document, a panel, Settings, About),
     /// before AppKit's deferred save of its state comes round.
     ///
-    /// A window can still save once in the pass that opened it. A view that must be covered
-    /// from its first moment calls `keepFromSaving([window])` as it enters its window, as
-    /// Maquette's viewport does.
+    /// A window can still save its state once in the pass that opened it. A view that must be
+    /// covered from its first moment calls `keepFromSaving([window])` as it enters its window,
+    /// as Maquette's viewport does.
+    ///
+    /// Its layout is kept apart too: the frames AppKit saves for windows and split views are read
+    /// as they open and never written, and a toolbar's items are neither (`DrivenFrames`).
+    /// `frameAutosaveName` stays empty in a driven copy, so nothing may find a window by it.
     @MainActor public static func keepWindowsFromSaving() {
-      guard isRequestedAtLaunch, updates == nil else { return }
-      updates = NotificationCenter.default.addObserver(
-        forName: NSApplication.didUpdateNotification, object: nil, queue: .main
-      ) { _ in
-        MainActor.assumeIsolated { keepFromSaving(NSApp.windows) }
-      }
+      #if DEBUG
+        guard isRequestedAtLaunch, updates == nil else { return }
+        DrivenFrames.refuseNames()
+        updates = NotificationCenter.default.addObserver(
+          forName: NSApplication.didUpdateNotification, object: nil, queue: .main
+        ) { _ in
+          MainActor.assumeIsolated {
+            keepFromSaving(NSApp.windows)
+            DrivenFrames.forget(NSApp.windows)
+          }
+        }
+      #endif
     }
 
-    /// The observer `keepWindowsFromSaving` installed, kept for the life of the process.
-    @MainActor private static var updates: (any NSObjectProtocol)?
+    #if DEBUG
+      /// The observer `keepWindowsFromSaving` installed, kept for the life of the process.
+      @MainActor private static var updates: (any NSObjectProtocol)?
+    #endif
   #endif
 }
