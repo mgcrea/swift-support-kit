@@ -1,0 +1,67 @@
+name: Rerun without a machine
+
+# GitHub's macOS runners are often out of machines. A job that waits about 15 minutes without
+# getting one ends "cancelled", and turns CI red although nothing ran. This starts those jobs
+# again, from Linux.
+#
+# Each new attempt waits its own 15 minutes in GitHub's queue, which costs nothing, so there is
+# no delay here. The attempt that ends without a machine starts this workflow again, up to the
+# tenth attempt: about two and a half hours in all.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  rerun:
+    # A run someone cancelled, or that a newer push replaced, concludes "cancelled" and is left
+    # alone. One whose jobs got no machine concludes "failure".
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 10
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Rerun the jobs that never got a machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          set -euo pipefail
+
+          # A job that failed on a machine is a real failure: the run stays red for it.
+          counts=$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" --jq '
+            [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+            | map(.conclusion == "cancelled" and (.runner_id // 0) == 0 and (.steps | length) == 0)
+            | "\(map(select(.)) | length) \(map(select(. | not)) | length)"')
+          read -r waited failed <<< "$counts"
+          echo "Attempt $ATTEMPT: $waited without a machine, $failed failed on one."
+          if [ "$waited" -eq 0 ] || [ "$failed" -gt 0 ]; then
+            exit 0
+          fi
+
+          # An older commit is not worth a machine, and CI may cancel the newer run for it.
+          newest=$(gh api --method GET "repos/$REPO/actions/workflows/$WORKFLOW/runs" \
+            -f branch="$BRANCH" -f event="$EVENT" -F per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN" ]; then
+            echo "Run $newest is newer on this branch: nothing to do."
+            exit 0
+          fi
+
+          # Someone may have restarted it by hand since: that attempt is not this one's to judge.
+          now=$(gh api "repos/$REPO/actions/runs/$RUN" --jq '"\(.run_attempt) \(.status)"')
+          if [ "$now" != "$ATTEMPT completed" ]; then
+            echo "The run is now at attempt $now: nothing to do."
+            exit 0
+          fi
+
+          gh api --method POST "repos/$REPO/actions/runs/$RUN/rerun-failed-jobs"
+          echo "Started attempt $((ATTEMPT + 1))."
