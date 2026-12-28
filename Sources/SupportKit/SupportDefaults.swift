@@ -12,12 +12,12 @@ import Foundation
 ///
 /// Every type in the kit that keeps something in the defaults takes this store unless it is
 /// handed another. An app routes its own preferences the same way: `SupportDefaults.store`
-/// where it names a `UserDefaults`, and `.supportDefaults()` (SupportKitUI) on each scene's root
-/// for its `@AppStorage`.
+/// where it names a `UserDefaults`, and `.supportDefaults()` (SupportKitUI) on each scene, or its
+/// root view, for its `@AppStorage`.
 ///
-/// What still reaches the person's domain: what AppKit writes there on its own (window frames
-/// and split views saved by autosave name, toolbar customisation, the Open panel's last folder,
-/// text substitutions), and any code that names `UserDefaults.standard` or leaves an
+/// What still reaches the person's domain: what AppKit writes there on its own (the Open panel's
+/// last folder, text substitutions; `DrivenLaunch.keepWindowsFromSaving` stops the frames of
+/// windows and split views, and toolbar customisation), and any code that names `UserDefaults.standard` or leaves an
 /// `@AppStorage` outside a view that has the modifier. The argument and registration domains
 /// are shared by every `UserDefaults`, so the suite still sees launch arguments and what was
 /// registered on `.standard`.

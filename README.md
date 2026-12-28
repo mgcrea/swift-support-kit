@@ -891,6 +891,9 @@ driving = Driving.startIfRequested()
 - **A shortcut the app disabled stays disabled.** In a menu that does not enable its items
   automatically, as SwiftUI command menus do not, the item's `isEnabled` decides. Otherwise the
   target is asked, as AppKit would ask it from the key window.
+- **A SwiftUI menu `Toggle` changes once by its shortcut.** Sent again, the shortcut writes the
+  same value, because the menu item is not brought up to date in an app that is never active
+  (Chevalet, 2026-12-28). Pressing the item through Accessibility toggles it both ways.
 - **macOS only.** On iOS, `startIfRequested()` returns nil.
 
 ### A driven copy beside the person's
@@ -921,7 +924,12 @@ Every type in the kit that keeps something in the defaults (`ReviewPrompt`, `Fee
 takes it unless handed another, so bumping the kit is enough for those. An app routes its own:
 
 ```swift
-// Each scene's root view: its @AppStorage, and its descendants', read the store.
+// Each scene (1.41.0): its views' @AppStorage reads the store.
+WindowGroup { ContentView() }.supportDefaults()
+
+// Or a scene's root view, unless it is that of a WindowGroup with no id: the Mac saves such a
+// window's frame under the root view's type, which the modifier changes, so everyone's window
+// would lose its place at the update.
 ContentView().supportDefaults()
 
 // Where the environment does not reach, name it.
